@@ -1,0 +1,1010 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Farmacia Central Haedo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --font-anthropic-sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-anthropic-serif:"Source Serif 4",Georgia,serif;
+  --color-bg:#faf9f5;--color-panel:#ffffff;--color-fg:#1f1e1d;--color-fg-muted:#6b6a65;
+  --color-border-line:#e6e3da;--color-ok:#2f7d4f;--color-bad:#b5482e;
+  --cds-font-size-title:28px;--cds-font-size-heading:18px;--cds-font-size-body:15px;--cds-font-size-caption:13px;
+  --cds-font-weight-medium:600;
+  --cds-gap-xs:6px;--cds-gap-sm:10px;--cds-gap-md:14px;--cds-gap-lg:20px;--cds-gap-xl:32px;
+  --cds-pad-sm:8px;--cds-pad-md:12px;--cds-pad-lg:16px;--cds-radius:10px;
+  --cds-surface-popover:#ffffff;--cds-border:#e0ddd3;--cds-shadow-popover:0 4px 14px rgba(0,0,0,.12);
+  --cds-text-secondary:#6b6a65;--cds-chart-muted:#c9c5b9;--cds-chart-grid:#ece9e1;--cds-chart-axis:#bdb9ad;--cds-chart-reference:#8f8b80;
+  --serie-1:#c2613a;--serie-2:#3f7bb6;--serie-3:#5d9a55;--serie-4:#8a63b8;--serie-5:#c99a2e;--serie-6:#3d9c9c;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --color-bg:#1c1b19;--color-panel:#262522;--color-fg:#f2f0ea;--color-fg-muted:#a6a39a;
+  --color-border-line:#3a3833;--color-ok:#6cc08b;--color-bad:#ec8a6f;
+  --cds-surface-popover:#2e2d29;--cds-border:#45433d;--cds-shadow-popover:0 4px 14px rgba(0,0,0,.5);
+  --cds-text-secondary:#a6a39a;--cds-chart-muted:#5b5850;--cds-chart-grid:#33312d;--cds-chart-axis:#55524b;--cds-chart-reference:#8f8b80;
+  --serie-1:#e0825c;--serie-2:#6fa3d8;--serie-3:#82bf79;--serie-4:#ab8bd6;--serie-5:#e0b955;--serie-6:#62c0c0;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --color-bg:#1c1b19;--color-panel:#262522;--color-fg:#f2f0ea;--color-fg-muted:#a6a39a;
+  --color-border-line:#3a3833;--color-ok:#6cc08b;--color-bad:#ec8a6f;
+  --cds-surface-popover:#2e2d29;--cds-border:#45433d;--cds-shadow-popover:0 4px 14px rgba(0,0,0,.5);
+  --cds-text-secondary:#a6a39a;--cds-chart-muted:#5b5850;--cds-chart-grid:#33312d;--cds-chart-axis:#55524b;--cds-chart-reference:#8f8b80;
+  --serie-1:#e0825c;--serie-2:#6fa3d8;--serie-3:#82bf79;--serie-4:#ab8bd6;--serie-5:#e0b955;--serie-6:#62c0c0;
+  color-scheme:dark;
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(--font-anthropic-sans)}
+#dash-root{max-width:1200px;margin:0 auto;padding:20px 16px 48px;box-sizing:border-box}
+.sitio-pie{margin-top:var(--cds-gap-xl);font-size:12px;color:var(--color-fg-muted)}
+.sitio-estado{padding:10px 12px;border:1px solid var(--color-border-line);border-radius:10px;margin-bottom:12px;font-size:13px}
+@media (max-width:520px){.fg .tab{padding:8px 10px;font-size:14px}.fg h1{font-size:24px}}
+</style>
+<script src="d3.min.js"></script>
+<script>
+/* Reemplazo mínimo del motor del tablero de Claude: carga los JSON de /data y dibuja. */
+window.dash = (() => {
+  const v = new Date().toISOString().slice(0, 13);
+  const SRC = {
+    ventas_2026: 'data/ventas_2026.json', ventas_hist: 'data/ventas_hist.json', pagos_2026: 'data/pagos_2026.json',
+    bancos_2026: 'data/bancos_2026.json', cargas_sociales: 'data/cargas_sociales.json', vacaciones: 'data/vacaciones.json',
+    vendedores: 'data/sistema.json', sistema_resumen: 'data/sistema.json', productos: 'data/productos.json',
+  };
+  const raw = {}, st = {}, loaders = {}, calcs = {}, draws = [], subs = [];
+  let memo = {}, ready = false;
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const colors = [];
+  const setColors = () => { colors.length = 0; for (let i = 1; i <= 6; i++) colors.push(css('--serie-' + i) || '#888'); };
+  function data(id) {
+    if (memo[id]) return memo[id];
+    let out;
+    if (calcs[id]) {
+      const c = calcs[id]; const ins = c.inputs.map(data);
+      const bad = ins.find((r) => r.status !== 'ok');
+      if (bad) out = {status: bad.status, data: null, message: bad.message};
+      else { try { out = {status: 'ok', data: c.fn(...ins.map((r) => r.data))}; } catch (e) { console.error(id, e); out = {status: 'error', data: null, message: String(e)}; } }
+    } else if (SRC[id]) {
+      if (st[id] !== 'ok') out = {status: st[id] || 'loading', data: []};
+      else {
+        const a = raw[id];
+        let rows = loaders[id] ? loaders[id].fn({answer: a}) : Array.isArray(a) ? a : a && Array.isArray(a.rows) ? a.rows : a;
+        out = {status: 'ok', data: rows || []};
+      }
+    } else out = {status: 'missing', data: []};
+    if (out.status === 'ok' && Array.isArray(out.data) && out.data[0] && typeof out.data[0] === 'object') out.columns = Object.keys(out.data[0]);
+    out.refreshing = false; out.truncated = false;
+    memo[id] = out; return out;
+  }
+  function render() {
+    memo = {}; setColors();
+    for (const [name, fn] of draws) document.querySelectorAll('[data-draw="' + name + '"]').forEach((el) => { try { fn(el); } catch (e) { console.error(name, e); } });
+    for (const fn of subs) { try { fn(); } catch (e) { console.error(e); } }
+  }
+  let lastW = 0, t = null;
+  window.addEventListener('resize', () => { const w = document.documentElement.clientWidth; if (w === lastW) return; lastW = w; clearTimeout(t); t = setTimeout(render, 150); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  async function load() {
+    const files = [...new Set(Object.values(SRC))];
+    const got = {};
+    await Promise.all(files.map(async (f) => {
+      try { const r = await fetch(f + '?v=' + v, {cache: 'no-cache'}); if (!r.ok) throw new Error(r.status); got[f] = await r.json(); }
+      catch (e) { got[f] = e; }
+    }));
+    for (const [id, f] of Object.entries(SRC)) { if (got[f] instanceof Error) st[id] = 'error'; else { raw[id] = got[f]; st[id] = 'ok'; } }
+    ready = true; lastW = document.documentElement.clientWidth; render();
+  }
+  document.addEventListener('DOMContentLoaded', load);
+  return {
+    data, colors,
+    calc: (id, c) => { calcs[id] = c; },
+    loader: (id, l) => { loaders[id] = l; },
+    draw: (name, fn) => { draws.push([name, fn]); },
+    onData: (fn) => { subs.push(fn); if (ready) fn(); },
+    setLink: (id) => { try { history.replaceState(null, '', '#' + id); } catch (e) {} if (ready) requestAnimationFrame(render); },
+    refresh: () => {}, params: () => ({}), setParams: () => {}, resetParams: () => {},
+  };
+})();
+</script>
+</head>
+<body>
+<div id="dash-root">
+<style>
+.fg{font-family:var(--font-anthropic-sans);color:var(--color-fg)}
+.fg h1{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0 0 var(--cds-gap-xs)}
+.fg h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:var(--cds-gap-xl) 0 var(--cds-gap-xs)}
+.fg h3{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);margin:0 0 var(--cds-gap-xs)}
+.fg .lead{font-size:var(--cds-font-size-body);margin:0 0 var(--cds-gap-md);max-width:70ch}
+.fg .muted{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.fg .tabs{display:flex;flex-wrap:wrap;gap:var(--cds-gap-xs);margin:var(--cds-gap-md) 0;border-bottom:1px solid var(--color-border-line)}
+.fg .tab{background:none;border:0;border-bottom:2px solid transparent;padding:var(--cds-pad-sm) var(--cds-pad-md);font:inherit;color:var(--color-fg-muted);cursor:pointer}
+.fg .tab[aria-selected="true"]{color:var(--color-fg);border-bottom-color:var(--color-fg)}
+.fg .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--cds-gap-md)}
+.fg .card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg);min-width:0}
+.fg .big{font-family:var(--font-anthropic-serif);font-weight:400;font-size:28px;line-height:1.15;font-variant-numeric:tabular-nums;margin:var(--cds-gap-xs) 0}
+.fg .mid{font-size:var(--cds-font-size-heading);font-variant-numeric:tabular-nums}
+.fg .lbl{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.fg .up{color:var(--color-ok)} .fg .down{color:var(--color-bad)}
+.fg .chart{position:relative;min-height:260px;width:100%}
+.fg .chart.sm{min-height:200px}
+.fg .tw{overflow-x:auto;margin-top:var(--cds-gap-sm)}
+.fg table.t{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums}
+.fg table.t th,.fg table.t td{padding:6px 8px;border-bottom:1px solid var(--color-border-line);text-align:right;white-space:nowrap}
+.fg table.t th:first-child,.fg table.t td:first-child{text-align:left;position:sticky;left:0;background:var(--color-bg)}
+.fg table.t th{color:var(--color-fg-muted);font-weight:var(--cds-font-weight-medium)}
+.fg table.t tr.hl td{font-weight:var(--cds-font-weight-medium)}
+.fg table.t tr.tot td{font-weight:var(--cds-font-weight-medium);border-top:2px solid var(--color-border-line)}
+.fg .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--cds-gap-lg)}
+.fg .tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:var(--cds-radius);padding:6px 8px;font-size:var(--cds-font-size-caption);white-space:nowrap;z-index:5}
+.fg .chart text{fill:var(--cds-text-secondary);font-size:11px}
+.fg .legend{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md);font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:var(--cds-gap-xs) 0}
+.fg .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.fg ul.vac{list-style:none;padding:0;margin:0}
+.fg ul.vac li{padding:4px 0;border-bottom:1px solid var(--color-border-line);font-size:var(--cds-font-size-caption)}
+.fg details{margin-top:var(--cds-gap-xl)}
+
+.fg .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--cds-gap-md);margin-top:var(--cds-gap-md)}
+.fg .kpis .hero{grid-column:span 2}
+@container (max-width: 520px){.fg .kpis .hero{grid-column:auto}}
+.fg{container-type:inline-size}
+.fg .cmp{display:flex;flex-wrap:wrap;gap:var(--cds-gap-xs) var(--cds-gap-md);font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.fg .hero .big{font-size:36px}
+.fg .split{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--cds-gap-md);margin-top:var(--cds-gap-md)}
+@container (max-width: 760px){.fg .split{grid-template-columns:minmax(0,1fr)}}
+.fg .split h2{margin-top:0}
+.fg .stack{display:grid;gap:var(--cds-gap-md);align-content:start;min-width:0}
+.fg .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--cds-gap-md)}
+.fg h3.sp{margin-top:var(--cds-gap-lg)}
+.fg .chart{min-height:280px}
+.fg .chart.sm{min-height:220px}
+@media print{.fg .tabs{display:none}.fg section[data-section]{display:block!important;break-before:page}}
+</style>
+
+<div class="fg" data-read lang="es-AR">
+<h1 id="titulo">Farmacia Central Haedo — tablero general</h1>
+<p class="lead" id="resumen">
+  <span data-draw="lead_mes">—</span> lleva vendidos <b data-draw="lead_venta" data-source="resumen_mes" data-field="venta_mes" data-row="0">—</b> pesos argentinos al <span data-draw="lead_fecha">—</span>, <b data-draw="lead_var25" data-source="resumen_mes" data-field="var_25" data-row="0">—</b> <span data-draw="lead_dir">—</span> que los mismos días de 2025. Importes en pesos corrientes, sin ajustar por inflación.
+</p>
+
+<div class="kpis">
+  <div class="card hero" id="k-venta-mes">
+    <div class="lbl">Venta del mes, del 1 al <span data-draw="k_dia">—</span></div>
+    <div class="big">$ <span data-draw="k_venta_mes" data-source="resumen_mes" data-field="venta_mes" data-row="0">—</span></div>
+    <div class="cmp"><span>vs. <span data-draw="k_mant1">—</span> <b data-draw="k_varmant" data-source="vs_mes_ant" data-field="var_venta" data-row="0">—</b></span><span>vs. 2025 <b data-draw="k_var25" data-source="resumen_mes" data-field="var_25" data-row="0">—</b></span><span>vs. 2024 <b data-draw="k_var24" data-source="resumen_mes" data-field="var_24" data-row="0">—</b></span></div>
+  </div>
+  <div class="card" id="k-falta">
+    <div class="lbl">Para igualar <span data-draw="f_mant">—</span> completo faltan</div>
+    <div class="big">$ <span data-draw="f_falta" data-source="vs_mes_ant" data-field="falta" data-row="0">—</span></div>
+    <div class="lbl" data-falta="no"><span data-draw="f_mant_b">—</span> cerró en $ <span data-draw="f_comp" data-source="vs_mes_ant" data-field="venta_ant_completo" data-row="0">—</span>. Quedan <span data-draw="f_rest" data-source="vs_mes_ant" data-field="dias_restantes" data-row="0">—</span> días de lunes a sábado: $ <span data-draw="f_pordia" data-source="vs_mes_ant" data-field="falta_por_dia" data-row="0">—</span> por día.</div>
+    <div class="lbl" data-falta="si" hidden>Ya se superó: van $ <span data-draw="f_sobra" data-source="vs_mes_ant" data-field="sobra" data-row="0">—</span> por encima.</div>
+    <span data-draw="f_toggle"></span>
+  </div>
+  <div class="card" id="k-ultimo-dia">
+    <div class="lbl">Último día cargado: <span data-draw="k_fecha">—</span></div>
+    <div class="big">$ <span data-draw="k_venta_dia" data-source="resumen_mes" data-field="venta_ultimo_dia" data-row="0">—</span></div>
+    <div class="lbl"><span data-draw="k_tickets_dia" data-source="resumen_mes" data-field="tickets_ultimo_dia" data-row="0">—</span> tickets ese día</div>
+  </div>
+  <div class="card" id="k-anio">
+    <div class="lbl">Acumulado del año al <span data-draw="k_fecha2">—</span></div>
+    <div class="big">$ <span data-draw="k_anio" data-source="resumen_mes" data-field="venta_anio" data-row="0">—</span></div>
+    <div class="lbl">vs. mismo período 2025: <b data-draw="k_varanio" data-source="resumen_mes" data-field="var_anio" data-row="0">—</b></div>
+  </div>
+</div>
+
+<nav class="tabs" role="tablist" aria-label="Pantallas">
+  <button class="tab" role="tab" data-tab="ventas" aria-selected="true">Ventas y tickets</button>
+  <button class="tab" role="tab" data-tab="pagos" aria-selected="false">Ingresos y pagos</button>
+  <button class="tab" role="tab" data-tab="bancos" aria-selected="false">Bancos</button>
+  <button class="tab" role="tab" data-tab="cargas" aria-selected="false">931 y ADEF</button>
+  <button class="tab" role="tab" data-tab="equipo" aria-selected="false">Equipo y productos</button>
+</nav>
+
+<!-- ================= VENTAS ================= -->
+<section id="ventas" data-section>
+  <div class="split">
+    <div class="card" id="p-acum">
+      <h2 id="h-acum">Venta acumulada del mes, día por día</h2>
+      <p class="muted">Desde el día 1 del mes en curso, contra el mismo mes de 2025 y 2024.</p>
+      <div class="legend"><span><i style="background:var(--color-fg)"></i>2026</span><span data-draw="lg25"></span><span data-draw="lg24"></span></div>
+      <div class="chart" id="c-acum" data-draw="c_acum" data-source="diario_mes" role="img" aria-label="Venta acumulada del mes por día, 2026, 2025 y 2024"></div>
+    </div>
+    <div class="stack" id="ritmo">
+      <div class="card" id="k-tickets">
+        <div class="lbl">Tickets del mes</div>
+        <div class="mid"><span data-draw="k_tickets_mes" data-source="resumen_mes" data-field="tickets_mes" data-row="0">—</span></div>
+        <div class="lbl">vs. <span data-draw="k_mant2">—</span>: <b data-draw="k_vartmant" data-source="vs_mes_ant" data-field="var_tickets" data-row="0">—</b> · vs. 2025: <b data-draw="k_vart25" data-source="resumen_mes" data-field="var_tickets_25" data-row="0">—</b></div>
+      </div>
+      <div class="card" id="k-tickets-dia">
+        <div class="lbl">Tickets por día trabajado</div>
+        <div class="mid"><span data-draw="t_dia" data-source="vs_mes_ant" data-field="tickets_dia" data-row="0">—</span></div>
+        <div class="lbl">vs. <span data-draw="t_mant">—</span>, mismos días: <b data-draw="t_var" data-source="vs_mes_ant" data-field="var_tickets_dia" data-row="0">—</b> (<span data-draw="t_ant" data-source="vs_mes_ant" data-field="tickets_dia_ant" data-row="0">—</span> por día)</div>
+      </div>
+      <div class="card" id="k-tprom">
+        <div class="lbl">Ticket promedio del mes</div>
+        <div class="mid">$ <span data-draw="t_prom" data-source="vs_mes_ant" data-field="ticket_prom" data-row="0">—</span></div>
+        <div class="lbl">vs. <span data-draw="t_mant_b">—</span>: <b data-draw="t_prom_var" data-source="vs_mes_ant" data-field="var_ticket_prom" data-row="0">—</b></div>
+      </div>
+      <div class="card" id="k-dias">
+        <div class="lbl">Días trabajados, del 1 al <span data-draw="d_dia">—</span></div>
+        <div class="mid"><span data-draw="d_dias" data-source="vs_mes_ant" data-field="dias" data-row="0">—</span></div>
+        <div class="lbl">Mismos días de <span data-draw="d_mant">—</span>: <b data-draw="d_dias_ant" data-source="vs_mes_ant" data-field="dias_ant" data-row="0">—</b> · <span data-draw="d_mant_b">—</span> completo: <span data-draw="d_dias_comp" data-source="vs_mes_ant" data-field="dias_ant_completo" data-row="0">—</span></div>
+      </div>
+    </div>
+  </div>
+
+  <h2 id="h-comp">El mes en curso contra los mismos días de años anteriores</h2>
+  <div class="tw"><table class="t" id="t-comp" data-source="comparacion_mes" data-row-key="anio">
+    <thead><tr><th>Año</th><th data-field="venta">Venta ($)</th><th data-field="tickets">Tickets</th><th data-field="ticket_prom">Ticket prom. ($)</th><th data-field="var_venta">Var. venta 2026</th><th data-field="venta_mes_completo">Mes completo ($)</th></tr></thead>
+    <tbody data-draw="tb_comp"></tbody></table></div>
+  <p class="muted">La variación compara 2026 contra cada año, en pesos corrientes. "Mes completo" es lo vendido en todo el mes de ese año.</p>
+
+  <h2 id="h-mensual">Venta por mes: 2024, 2025 y 2026</h2>
+  <div class="legend" data-draw="lg_mens"></div>
+  <div class="chart" id="c-mensual" data-draw="c_mensual" data-source="mensual_comp" role="img" aria-label="Venta mensual por año, en líneas"></div>
+  <p class="muted">El mes en curso de 2026 no se dibuja hasta que termine.</p>
+
+  <div class="two">
+    <div id="p-tickets">
+      <h2 id="h-tickets">Tickets por mes</h2>
+      <div class="legend" data-draw="lg_mens"></div>
+      <div class="chart sm" id="c-tickets" data-draw="c_tickets" data-source="mensual_comp" role="img" aria-label="Tickets por mes y año"></div>
+      <p class="muted">Comprobantes emitidos en los informes Z (numeración "desde–hasta"). El eje empieza en cero.</p>
+    </div>
+    <div id="p-tprom">
+      <h2 id="h-tprom">Ticket promedio por mes</h2>
+      <div class="legend" data-draw="lg_mens"></div>
+      <div class="chart sm" id="c-tprom" data-draw="c_tprom" data-source="mensual_comp" role="img" aria-label="Ticket promedio por mes y año"></div>
+      <p class="muted">Venta del mes dividida por sus tickets, en pesos.</p>
+    </div>
+  </div>
+
+  <h2 id="h-mensual-t">Venta y tickets por mes, en números</h2>
+  <div class="tw"><table class="t" id="t-mensual" data-source="mensual_comp" data-row-key="mes_nombre">
+    <thead><tr><th>Mes</th><th data-field="v2024">2024 ($)</th><th data-field="v2025">2025 ($)</th><th data-field="v2026">2026 ($)</th><th data-field="var_26_25">26 vs 25</th><th data-field="t2024">Tickets 24</th><th data-field="t2025">Tickets 25</th><th data-field="t2026">Tickets 26</th></tr></thead>
+    <tbody data-draw="tb_mensual"></tbody></table></div>
+</section>
+
+<!-- ================= INGRESOS Y PAGOS ================= -->
+<section id="pagos" data-section hidden>
+  <h2 id="h-ie">Ingresos y egresos por mes, 2026</h2>
+  <p class="muted">Ingresos: venta de los informes Z (hoja "2 Ventas y cobros Z"). Egresos: pagos de la hoja "1 Pagos", sin los traspasos entre cuentas propias del titular ni los pagos a personal y profesionales (esta versión web no los incluye). El mes en curso está incompleto y no se compara.</p>
+  <div class="legend"><span data-draw="lg_ing"></span><span><i style="background:var(--cds-chart-muted)"></i>Egresos</span></div>
+  <div class="chart" id="c-ie" data-draw="c_ie" data-source="ingresos_egresos" role="img" aria-label="Ingresos y egresos por mes en 2026"></div>
+  <div class="tw"><table class="t" id="t-ie" data-source="ingresos_egresos" data-row-key="mes_nombre">
+    <thead><tr><th>Mes</th><th data-field="ingresos">Ingresos ($)</th><th data-field="egresos">Egresos ($)</th><th data-field="diferencia">Diferencia ($)</th><th data-field="var_ingresos">Ingresos vs. mes ant.</th><th data-field="egresos_vs_ant">Egresos vs. mes ant.</th></tr></thead>
+    <tbody data-draw="tb_ie"></tbody></table></div>
+
+  <h2 id="h-drog">Droguerías</h2>
+  <div class="grid3" id="k-suizo">
+    <div class="card"><div class="lbl">Suizo, pagado en 2026</div><div class="mid">$ <span data-draw="k_suizo" data-source="pagos_destacados" data-field="total" data-where="proveedor=Droguería Suizo">—</span></div></div>
+    <div class="card"><div class="lbl">Del Sud, pagado en 2026</div><div class="mid">$ <span data-draw="k_delsud" data-source="pagos_destacados" data-field="total" data-where="proveedor=Droguería Del Sud">—</span></div></div>
+    <div class="card"><div class="lbl">Cofasa, pagado en 2026</div><div class="mid">$ <span data-draw="k_cofasa" data-source="pagos_destacados" data-field="total" data-where="proveedor=Droguería Cofasa">—</span></div></div>
+  </div>
+
+  <h2 id="h-dest">Droguerías destacadas: pagado por mes en 2026</h2>
+  <p class="muted">Pesos argentinos, de la hoja "1 Pagos" de la planilla 2026. Incluye cheques, transferencias, tarjetas y notas de crédito imputadas.</p>
+  <div class="tw"><table class="t" id="t-dest" data-source="pagos_destacados" data-row-key="proveedor">
+    <thead><tr><th>Proveedor</th><th data-field="total">Total 2026</th><th data-field="pagos">Pagos</th><th data-field="m1">Ene</th><th data-field="m2">Feb</th><th data-field="m3">Mar</th><th data-field="m4">Abr</th><th data-field="m5">May</th><th data-field="m6">Jun</th><th data-field="m7">Jul</th><th data-field="m8">Ago</th><th data-field="m9">Sep</th><th data-field="m10">Oct</th><th data-field="m11">Nov</th><th data-field="m12">Dic</th></tr></thead>
+    <tbody data-draw="tb_dest"></tbody></table></div>
+
+  <h2 id="h-cat">Pagos por tipo de proveedor y mes</h2>
+  <div class="tw"><table class="t" id="t-cat" data-source="pagos_categoria" data-row-key="categoria">
+    <thead><tr><th>Tipo</th><th data-field="total">Total 2026</th><th data-field="m1">Ene</th><th data-field="m2">Feb</th><th data-field="m3">Mar</th><th data-field="m4">Abr</th><th data-field="m5">May</th><th data-field="m6">Jun</th><th data-field="m7">Jul</th><th data-field="m8">Ago</th><th data-field="m9">Sep</th><th data-field="m10">Oct</th><th data-field="m11">Nov</th><th data-field="m12">Dic</th></tr></thead>
+    <tbody data-draw="tb_cat"></tbody></table></div>
+  <p class="muted">"Movimientos entre cuentas propias" son traspasos del titular entre bancos y Mercado Pago: figuran en la planilla pero no son pagos a terceros.</p>
+
+  <h2 id="h-prov">Los 15 proveedores con más pagos</h2>
+  <div class="legend"><span data-draw="lg_dest"></span><span><i style="background:var(--cds-chart-muted)"></i>Resto</span></div>
+  <div class="chart" id="c-prov" data-draw="c_prov" data-source="pagos_proveedores" role="img" aria-label="Los 15 proveedores con más pagos en 2026"></div>
+  <h2 id="h-prov-t">Todos los proveedores, de mayor a menor</h2>
+  <div class="tw"><table class="t" id="t-prov" data-source="pagos_proveedores" data-row-key="proveedor">
+    <thead><tr><th>Proveedor</th><th data-field="categoria">Tipo</th><th data-field="total">Total 2026</th><th data-field="pagos">Pagos</th><th data-field="ultimo">Último pago</th><th data-field="m1">Ene</th><th data-field="m2">Feb</th><th data-field="m3">Mar</th><th data-field="m4">Abr</th><th data-field="m5">May</th><th data-field="m6">Jun</th><th data-field="m7">Jul</th><th data-field="m8">Ago</th><th data-field="m9">Sep</th><th data-field="m10">Oct</th><th data-field="m11">Nov</th></tr></thead>
+    <tbody data-draw="tb_prov"></tbody></table></div>
+</section>
+
+<!-- ================= BANCOS ================= -->
+<section id="bancos" data-section hidden>
+  <p class="lead">Lo acreditado y lo retenido en Banco Provincia, BBVA y Santander, de marzo a octubre de 2026 (los meses con extracto en Excel en el Drive). Septiembre de Banco Provincia está incluido; enero y febrero solo están en PDF y no se leyeron. Pesos argentinos.</p>
+  <h2 id="h-oper">Quién depositó: obras sociales, prepagas, tarjetas y otros</h2>
+  <div class="chart" id="c-oper" data-draw="c_oper" data-source="bancos_operadores" role="img" aria-label="Acreditaciones por operador, marzo a octubre 2026"></div>
+  <h2 id="h-ing">Lo recibido de otros operadores, por mes</h2>
+  <div class="tw"><table class="t" id="t-ing" data-source="bancos_ingresos" data-row-key="categoria">
+    <thead><tr><th>Origen</th><th data-field="total">Total</th><th data-field="m3">Mar</th><th data-field="m4">Abr</th><th data-field="m5">May</th><th data-field="m6">Jun</th><th data-field="m7">Jul</th><th data-field="m8">Ago</th><th data-field="m9">Sep</th><th data-field="m10">Oct</th></tr></thead>
+    <tbody data-draw="tb_ing"></tbody></table></div>
+  <p class="muted">No incluye traspasos entre cuentas del titular, rescates de fondos comunes ni préstamos.</p>
+  <h2 id="h-oper-t">Acreditaciones por operador</h2>
+  <div class="tw"><table class="t" id="t-oper" data-source="bancos_operadores" data-row-key="operador">
+    <thead><tr><th>Operador</th><th data-field="categoria">Tipo</th><th data-field="bancos">Banco</th><th data-field="total">Total ($)</th><th data-field="movimientos">Acreditaciones</th></tr></thead>
+    <tbody data-draw="tb_oper"></tbody></table></div>
+  <h2 id="h-imp">Impuestos y retenciones debitados por los bancos</h2>
+  <div class="tw"><table class="t" id="t-imp" data-source="bancos_impuestos" data-row-key="operador">
+    <thead><tr><th>Concepto</th><th data-field="total">Total</th><th data-field="m3">Mar</th><th data-field="m4">Abr</th><th data-field="m5">May</th><th data-field="m6">Jun</th><th data-field="m7">Jul</th><th data-field="m8">Ago</th><th data-field="m9">Sep</th><th data-field="m10">Oct</th></tr></thead>
+    <tbody data-draw="tb_imp"></tbody></table></div>
+  <p class="muted">Montos netos de reintegros. El impuesto Ley 25.413 es el impuesto a los débitos y créditos bancarios.</p>
+</section>
+
+<!-- ================= 931 Y ADEF ================= -->
+<section id="cargas" data-section hidden>
+  <p class="lead">Lo que se paga cada mes por el F. 931 (aportes y contribuciones a la seguridad social, según el VEP de ARCA) y por la cuota sindical ADEF, desde enero de 2024. Pesos argentinos.</p>
+  <div class="two">
+    <div class="card" id="k-931"><h3>F. 931 — último período</h3><div class="big">$ <span data-draw="k931" data-source="cargas_ultimo" data-field="f931" data-row="0">—</span></div><div class="lbl">Período <span data-draw="k931p" data-source="cargas_ultimo" data-field="periodo_931" data-row="0">—</span> · vs. mismo mes 2025: <b data-draw="k931v" data-source="cargas_ultimo" data-field="var_931" data-row="0">—</b></div></div>
+    <div class="card" id="k-adef"><h3>ADEF — último período</h3><div class="big">$ <span data-draw="kadef" data-source="cargas_ultimo" data-field="adef" data-row="0">—</span></div><div class="lbl">Período <span data-draw="kadefp" data-source="cargas_ultimo" data-field="periodo_adef" data-row="0">—</span> · vs. mismo mes 2025: <b data-draw="kadefv" data-source="cargas_ultimo" data-field="var_adef" data-row="0">—</b></div></div>
+  </div>
+  <h2 id="h-cargas">F. 931 y ADEF por mes, apilados</h2>
+  <div class="legend"><span data-draw="lg_931"></span><span data-draw="lg_adef"></span></div>
+  <div class="chart" id="c-cargas" data-draw="c_cargas" data-source="cargas_tabla" role="img" aria-label="F. 931 y ADEF por período, en barras apiladas"></div>
+  <div class="tw"><table class="t" id="t-cargas" data-source="cargas_tabla" data-row-key="periodo">
+    <thead><tr><th>Período</th><th data-field="f931">F. 931 ($)</th><th data-field="var_931">931 vs. año anterior</th><th data-field="adef">ADEF ($)</th><th data-field="var_adef">ADEF vs. año anterior</th><th data-field="total">Total ($)</th></tr></thead>
+    <tbody data-draw="tb_cargas"></tbody></table></div>
+  <p class="muted">Junio y diciembre incluyen el aguinaldo. Sin comprobante en el Drive: F. 931 de agosto y septiembre de 2026, ADEF de agosto de 2024. ADEF de agosto y septiembre de 2026 se toma del débito en Banco Provincia.</p>
+</section>
+
+<!-- ================= EQUIPO Y PRODUCTOS ================= -->
+<section id="equipo" data-section hidden>
+  <div class="two">
+    <div class="card" id="k-vacaciones">
+      <h3>Vacaciones hoy</h3>
+      <div class="mid" data-draw="k_vac_hoy" data-source="vacaciones_estado">—</div>
+      <div class="lbl" data-draw="k_vac_prox" data-source="vacaciones_estado">—</div>
+      <h3 class="sp">Calendario, octubre a diciembre 2026</h3>
+      <ul class="vac" data-draw="vac_list" data-source="vacaciones_estado"></ul>
+    </div>
+    <div class="stack">
+      <div class="card" id="k-vendedor">
+        <div class="lbl">Vendedor con más venta (30 días al <span data-draw="k_vend_hasta" data-source="sistema_resumen" data-field="hasta" data-row="0">—</span>)</div>
+        <div class="mid">Código <span data-draw="k_vend" data-source="vendedores" data-field="VENDEDOR" data-row="0">—</span></div>
+        <div class="lbl">$ <span data-draw="k_vend_venta" data-source="vendedores" data-field="venta" data-row="0">—</span> · <span data-draw="k_vend_t" data-source="vendedores" data-field="tickets" data-row="0">—</span> tickets</div>
+      </div>
+      <div class="card" id="k-producto">
+        <div class="lbl">Producto más vendido (30 días, por unidades)</div>
+        <div class="mid" data-draw="k_prod" data-source="productos" data-field="nombre" data-row="0">—</div>
+        <div class="lbl"><span data-draw="k_prod_u" data-source="productos" data-field="unidades" data-row="0">—</span> unidades</div>
+      </div>
+    </div>
+  </div>
+  <h2 id="h-vend">Venta por vendedor, últimos 30 días al <span data-draw="vend_hasta" data-source="sistema_resumen" data-field="hasta" data-row="0">—</span></h2>
+  <div class="chart sm" id="c-vend" data-draw="c_vend" data-source="vendedores" role="img" aria-label="Venta por código de vendedor, últimos 30 días"></div>
+  <div class="tw"><table class="t" id="t-vend" data-source="vendedores" data-row-key="VENDEDOR">
+    <thead><tr><th>Código</th><th data-field="venta">Venta ($)</th><th data-field="tickets">Tickets</th><th data-field="ticket_prom">Ticket prom. ($)</th><th data-field="dias_activo">Días</th></tr></thead>
+    <tbody data-draw="tb_vend"></tbody></table></div>
+  <h2 id="h-prod">Los 20 productos más vendidos, últimos 30 días</h2>
+  <div class="tw"><table class="t" id="t-prod" data-source="productos" data-row-key="n">
+    <thead><tr><th>Producto</th><th data-field="seg">Rubro</th><th data-field="unidades">Unidades</th><th data-field="importe">Importe ($)</th><th data-field="tickets">Tickets</th><th data-field="stock">Stock</th></tr></thead>
+    <tbody data-draw="tb_prod"></tbody></table></div>
+  <p class="muted">Vendedores y productos salen del sistema de la farmacia (archivos DBF), cuya última copia en el Drive es del 7 de noviembre de 2026. La planilla de cierres no registra vendedor ni producto, así que esta parte se actualiza cuando se suben DBF nuevos.</p>
+</section>
+
+<details id="notas"><summary>De dónde sale cada número</summary>
+<p class="muted">Ventas y tickets: hoja "2 Ventas y cobros Z" de las planillas 2024, 2025 y 2026 (venta neta de notas de crédito). Pagos: hoja "1 Pagos" de la planilla 2026, sin los pagos a personal y profesionales; los nombres se unifican por CUIT y variantes de escritura. Bancos: extractos mensuales en Excel de la carpeta 01 Bancos. 931: VEP de ARCA de cada período (carpeta 00 Empleados / 02 931). ADEF: boletas de la carpeta 02 ADEF. Vacaciones: calendario cargado en octubre desde la planilla "Vacaciones 2026".</p>
+</details>
+</div>
+
+<script>
+/* ---------- formatos y utilidades compartidas ---------- */
+const L = d3.formatLocale({decimal: ',', thousands: '.', grouping: [3], currency: ['$ ', '']});
+window.FG = {
+  pesos: L.format(',.0f'), ent: L.format(',.0f'), f1: L.format(',.1f'),
+  pct: (v) => v == null || isNaN(v) ? '—' : (v > 0 ? '+' : '') + L.format(',.1f')(v) + ' %',
+  short: (v) => Math.abs(v) >= 1e9 ? L.format(',.2f')(v / 1e9) + ' mil M' : Math.abs(v) >= 1e6 ? L.format(',.1f')(v / 1e6) + ' M' : L.format(',.0f')(v),
+  MESES: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'],
+  MESES_L: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
+  fecha: (s) => { if (!s) return '—'; const [y, m, d] = s.split('-'); return d + '/' + m + '/' + y; },
+  row0: (id) => { const r = dash.data(id); return r.status === 'ok' && r.data && r.data.length ? r.data[0] : null; },
+};
+</script>
+
+<script>
+/* ---------- cálculos ---------- */
+dash.calc('resumen_mes', {
+  title: 'Resumen del mes en curso',
+  description: 'Venta y tickets del mes hasta el último día cargado, comparados con los mismos días de 2025 y 2024.',
+  inputs: ['ventas_2026', 'ventas_hist'],
+  fn: (v26, hist) => {
+    if (!v26.length) return [];
+    const all = v26.concat(hist);
+    const last = v26.reduce((a, r) => (r.fecha > a.fecha ? r : a));
+    const y = last.anio, m = last.mes, d = last.dia;
+    const s = (yy, f) => all.filter((r) => r.anio === yy && f(r));
+    const sum = (rows, k) => rows.reduce((a, r) => a + r[k], 0);
+    const mtd = (yy) => s(yy, (r) => r.mes === m && r.dia <= d);
+    const ytd = (yy) => s(yy, (r) => r.mes < m || (r.mes === m && r.dia <= d));
+    const var_ = (a, b) => (b ? Math.round(1000 * (a / b - 1)) / 10 : null);
+    const vm = sum(mtd(y), 'venta'), tm = sum(mtd(y), 'tickets');
+    const v25 = sum(mtd(y - 1), 'venta'), v24 = sum(mtd(y - 2), 'venta'), t25 = sum(mtd(y - 1), 'tickets');
+    const va = sum(ytd(y), 'venta'), va25 = sum(ytd(y - 1), 'venta');
+    return [{
+      ultima_fecha: last.fecha, anio: y, mes: m, dia: d,
+      venta_ultimo_dia: Math.round(last.venta), tickets_ultimo_dia: last.tickets,
+      venta_mes: Math.round(vm), tickets_mes: tm, ticket_prom: tm ? Math.round(vm / tm) : null,
+      venta_25: Math.round(v25), venta_24: Math.round(v24), tickets_25: t25,
+      var_25: var_(vm, v25), var_24: var_(vm, v24), var_tickets_25: var_(tm, t25),
+      venta_anio: Math.round(va), venta_anio_25: Math.round(va25), var_anio: var_(va, va25),
+    }];
+  },
+});
+
+dash.calc('vs_mes_ant', {
+  title: 'Mes en curso contra el mes anterior',
+  description: 'Días trabajados, tickets por día, ticket promedio y venta del 1 al último día cargado, contra los mismos días del mes anterior, y lo que falta para igualar el mes anterior completo.',
+  inputs: ['ventas_2026', 'ventas_hist'],
+  fn: (v26, hist) => {
+    if (!v26.length) return [];
+    const all = v26.concat(hist);
+    const last = v26.reduce((a, r) => (r.fecha > a.fecha ? r : a));
+    const y = last.anio, m = last.mes, d = last.dia;
+    const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+    const cur = all.filter((r) => r.anio === y && r.mes === m && r.dia <= d);
+    const ant = all.filter((r) => r.anio === py && r.mes === pm && r.dia <= d);
+    const antFull = all.filter((r) => r.anio === py && r.mes === pm);
+    const sum = (rows, k) => rows.reduce((a, r) => a + r[k], 0);
+    const var_ = (a, b) => (a != null && b ? Math.round(1000 * (a / b - 1)) / 10 : null);
+    const v = sum(cur, 'venta'), t = sum(cur, 'tickets'), va = sum(ant, 'venta'), ta = sum(ant, 'tickets'), vf = sum(antFull, 'venta');
+    const tdia = cur.length ? t / cur.length : null, tdiaA = ant.length ? ta / ant.length : null;
+    const tp = t ? v / t : null, tpA = ta ? va / ta : null;
+    const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    let rest = 0; for (let dd = d + 1; dd <= dim; dd++) if (new Date(Date.UTC(y, m - 1, dd)).getUTCDay() !== 0) rest++;
+    const falta = Math.max(0, Math.round(vf - v));
+    const nombres = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    return [{
+      mes: m, dia: d, mes_ant: nombres[pm - 1],
+      dias: cur.length, dias_ant: ant.length, dias_ant_completo: antFull.length,
+      tickets_dia: tdia == null ? null : Math.round(tdia), tickets_dia_ant: tdiaA == null ? null : Math.round(tdiaA), var_tickets_dia: var_(tdia, tdiaA),
+      ticket_prom: tp == null ? null : Math.round(tp), ticket_prom_ant: tpA == null ? null : Math.round(tpA), var_ticket_prom: var_(tp, tpA),
+      venta: Math.round(v), venta_ant: Math.round(va), var_venta: var_(v, va),
+      tickets: t, tickets_ant: ta, var_tickets: var_(t, ta),
+      venta_ant_completo: Math.round(vf), falta, sobra: Math.max(0, Math.round(v - vf)), superado: v >= vf,
+      dias_restantes: rest, falta_por_dia: rest && falta ? Math.round(falta / rest) : null,
+    }];
+  },
+});
+
+dash.calc('ingresos_egresos', {
+  title: 'Ingresos y egresos por mes, 2026',
+  description: 'Ingresos = venta de los informes Z; egresos = pagos de la hoja "1 Pagos" sin traspasos entre cuentas propias; con la variación contra el mes anterior.',
+  inputs: ['ventas_2026', 'pagos_2026'],
+  fn: (ventas, pagos) => {
+    if (!ventas.length) return [];
+    const nombres = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const last = ventas.reduce((a, r) => (r.fecha > a.fecha ? r : a));
+    const egr = pagos.filter((r) => r.categoria !== 'Movimientos entre cuentas propias');
+    const lastM = Math.max(last.mes, ...egr.map((r) => +r.mes.slice(5)));
+    const var_ = (a, b) => (a != null && b ? Math.round(1000 * (a / b - 1)) / 10 : null);
+    const out = [];
+    for (let m = 1; m <= lastM; m++) {
+      const i = ventas.filter((r) => r.mes === m).reduce((a, r) => a + r.venta, 0);
+      const e = egr.filter((r) => +r.mes.slice(5) === m).reduce((a, r) => a + r.importe, 0);
+      const prev = out[out.length - 1];
+      const parcial = m === last.mes;
+      out.push({mes: m, mes_nombre: nombres[m - 1] + (parcial ? ' (en curso, al ' + last.dia + ')' : ''), parcial,
+        ingresos: Math.round(i), egresos: Math.round(e), diferencia: Math.round(i - e),
+        var_ingresos: prev && !parcial ? var_(i, prev.ingresos) : null, egresos_vs_ant: prev && !parcial ? var_(e, prev.egresos) : null});
+    }
+    const ti = out.reduce((a, r) => a + r.ingresos, 0), te = out.reduce((a, r) => a + r.egresos, 0);
+    out.push({mes: 13, mes_nombre: 'Total 2026', parcial: false, ingresos: ti, egresos: te, diferencia: ti - te, var_ingresos: null, egresos_vs_ant: null});
+    return out;
+  },
+});
+
+dash.calc('comparacion_mes', {
+  title: 'Mes en curso contra los mismos días de años anteriores',
+  description: 'Del día 1 al último día cargado del mes en curso, en 2026, 2025 y 2024.',
+  inputs: ['ventas_2026', 'ventas_hist'],
+  fn: (v26, hist) => {
+    if (!v26.length) return [];
+    const all = v26.concat(hist);
+    const last = v26.reduce((a, r) => (r.fecha > a.fecha ? r : a));
+    const m = last.mes, d = last.dia;
+    const out = [];
+    let base = null;
+    for (const y of [last.anio, last.anio - 1, last.anio - 2]) {
+      const rows = all.filter((r) => r.anio === y && r.mes === m && r.dia <= d);
+      const venta = rows.reduce((a, r) => a + r.venta, 0), tickets = rows.reduce((a, r) => a + r.tickets, 0);
+      const full = all.filter((r) => r.anio === y && r.mes === m).reduce((a, r) => a + r.venta, 0);
+      if (base == null) base = venta;
+      out.push({anio: String(y), venta: Math.round(venta), tickets, ticket_prom: tickets ? Math.round(venta / tickets) : null,
+        var_venta: y === last.anio ? null : (venta ? Math.round(1000 * (base / venta - 1)) / 10 : null),
+        venta_mes_completo: y === last.anio ? null : Math.round(full)});
+    }
+    return out;
+  },
+});
+
+dash.calc('mensual_comp', {
+  title: 'Venta y tickets por mes, 2024 a 2026',
+  description: 'Suma por mes de los informes Z de cada año.',
+  inputs: ['ventas_2026', 'ventas_hist'],
+  fn: (v26, hist) => {
+    const all = v26.concat(hist);
+    const names = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const last = v26.length ? v26.reduce((a, r) => (r.fecha > a.fecha ? r : a)) : null;
+    const out = [];
+    for (let m = 1; m <= 12; m++) {
+      const r = {mes: m, mes_nombre: names[m - 1]};
+      for (const y of [2024, 2025, 2026]) {
+        const rows = all.filter((x) => x.anio === y && x.mes === m);
+        r['v' + y] = rows.length ? Math.round(rows.reduce((a, x) => a + x.venta, 0)) : null;
+        r['t' + y] = rows.length ? rows.reduce((a, x) => a + x.tickets, 0) : null;
+      }
+      r.var_26_25 = r.v2026 && r.v2025 && !(last && m === last.mes) ? Math.round(1000 * (r.v2026 / r.v2025 - 1)) / 10 : null;
+      r.parcial = !!(last && m === last.mes);
+      out.push(r);
+    }
+    return out;
+  },
+});
+
+dash.calc('diario_mes', {
+  title: 'Venta acumulada día por día del mes en curso',
+  description: 'Venta acumulada desde el día 1 del mes en curso en 2026, 2025 y 2024.',
+  inputs: ['ventas_2026', 'ventas_hist'],
+  fn: (v26, hist) => {
+    if (!v26.length) return [];
+    const all = v26.concat(hist);
+    const last = v26.reduce((a, r) => (r.fecha > a.fecha ? r : a));
+    const out = [];
+    const acc = {};
+    const dim = new Date(Date.UTC(last.anio, last.mes, 0)).getUTCDate();
+    for (let d = 1; d <= dim; d++) {
+      const r = {dia: d};
+      for (const y of [last.anio, last.anio - 1, last.anio - 2]) {
+        const v = all.filter((x) => x.anio === y && x.mes === last.mes && x.dia === d).reduce((a, x) => a + x.venta, 0);
+        acc[y] = (acc[y] || 0) + v;
+        r['a' + (y - last.anio + 2)] = (y === last.anio && d > last.dia) ? null : Math.round(acc[y]);
+      }
+      out.push(r);
+    }
+    return out;
+  },
+});
+
+dash.calc('pagos_destacados', {
+  title: 'Pagos a droguerías destacadas',
+  description: 'Total pagado en 2026 y por mes a Suizo, Del Sud y Cofasa.',
+  inputs: ['pagos_2026'],
+  fn: (pagos) => {
+    const orden = ['Droguería Suizo', 'Droguería Del Sud', 'Droguería Cofasa', 'Lilian Musri', 'Camila Di Martino', 'Patricia Iacovino', 'Rafael Cuervo', 'Andrea Mora', 'Santiago Lattuga'];
+    return orden.map((p) => {
+      const rows = pagos.filter((r) => r.proveedor === p);
+      const o = {proveedor: p, total: Math.round(rows.reduce((a, r) => a + r.importe, 0)), pagos: rows.length};
+      for (let m = 1; m <= 12; m++) {
+        const mm = rows.filter((r) => +r.mes.slice(5) === m);
+        o['m' + m] = mm.length ? Math.round(mm.reduce((a, r) => a + r.importe, 0)) : null;
+      }
+      return o;
+    }).filter((o) => o.pagos > 0);
+  },
+});
+
+dash.calc('pagos_categoria', {
+  title: 'Pagos por tipo de proveedor y mes',
+  description: 'Pagos de 2026 agrupados en droguerías, laboratorios, impuestos y traspasos propios.',
+  inputs: ['pagos_2026'],
+  fn: (pagos) => {
+    const cats = [...new Set(pagos.map((r) => r.categoria))];
+    const rows = cats.map((c) => {
+      const rr = pagos.filter((r) => r.categoria === c);
+      const o = {categoria: c, total: Math.round(rr.reduce((a, r) => a + r.importe, 0))};
+      for (let m = 1; m <= 12; m++) { const mm = rr.filter((r) => +r.mes.slice(5) === m); o['m' + m] = mm.length ? Math.round(mm.reduce((a, r) => a + r.importe, 0)) : null; }
+      return o;
+    }).sort((a, b) => b.total - a.total);
+    const t = {categoria: 'Total', total: rows.reduce((a, r) => a + r.total, 0)};
+    for (let m = 1; m <= 12; m++) { const v = rows.reduce((a, r) => a + (r['m' + m] || 0), 0); t['m' + m] = v || null; }
+    return rows.concat([t]);
+  },
+});
+
+dash.calc('pagos_proveedores', {
+  title: 'Pagos por proveedor',
+  description: 'Total pagado a cada proveedor en 2026, sin los traspasos entre cuentas propias.',
+  inputs: ['pagos_2026'],
+  fn: (pagos) => {
+    const g = d3.group(pagos.filter((r) => r.categoria !== 'Movimientos entre cuentas propias'), (r) => r.proveedor);
+    return [...g].map(([p, rr]) => {
+      const o = {proveedor: p, categoria: rr[0].categoria, destacado: rr[0].destacado, total: Math.round(rr.reduce((a, r) => a + r.importe, 0)), pagos: rr.length, ultimo: rr.reduce((a, r) => (r.fecha > a ? r.fecha : a), '')};
+      for (let m = 1; m <= 12; m++) { const mm = rr.filter((r) => +r.mes.slice(5) === m); o['m' + m] = mm.length ? Math.round(mm.reduce((a, r) => a + r.importe, 0)) : null; }
+      return o;
+    }).sort((a, b) => b.total - a.total);
+  },
+});
+
+dash.calc('bancos_ingresos', {
+  title: 'Acreditaciones bancarias por origen y mes',
+  description: 'Lo acreditado en los tres bancos por tipo de origen, sin traspasos, inversiones ni préstamos.',
+  inputs: ['bancos_2026'],
+  fn: (b) => {
+    const rr = b.filter((r) => r.tipo === 'Ingresos' && r.categoria !== 'Traspasos, inversiones y préstamos');
+    const cats = [...new Set(rr.map((r) => r.categoria))];
+    const rows = cats.map((c) => {
+      const x = rr.filter((r) => r.categoria === c);
+      const o = {categoria: c, total: Math.round(x.reduce((a, r) => a + r.importe, 0))};
+      for (let m = 3; m <= 10; m++) { const v = x.filter((r) => +r.mes.slice(5) === m).reduce((a, r) => a + r.importe, 0); o['m' + m] = Math.round(v); }
+      return o;
+    }).sort((a, b2) => b2.total - a.total);
+    const t = {categoria: 'Total recibido', total: rows.reduce((a, r) => a + r.total, 0)};
+    for (let m = 3; m <= 10; m++) t['m' + m] = rows.reduce((a, r) => a + r['m' + m], 0);
+    return rows.concat([t]);
+  },
+});
+
+dash.calc('bancos_operadores', {
+  title: 'Acreditaciones por operador',
+  description: 'Total acreditado por cada obra social, prepaga, tarjeta u otro operador, marzo a octubre 2026.',
+  inputs: ['bancos_2026'],
+  fn: (b) => {
+    const rr = b.filter((r) => r.tipo === 'Ingresos' && r.categoria !== 'Traspasos, inversiones y préstamos');
+    const g = d3.group(rr, (r) => r.operador);
+    return [...g].map(([op, x]) => ({operador: op, categoria: x[0].categoria, bancos: [...new Set(x.map((r) => r.banco))].join(', '),
+      total: Math.round(x.reduce((a, r) => a + r.importe, 0)), movimientos: x.reduce((a, r) => a + r.movimientos, 0)}))
+      .sort((a, c) => c.total - a.total);
+  },
+});
+
+dash.calc('bancos_impuestos', {
+  title: 'Impuestos y retenciones bancarias por mes',
+  description: 'Impuestos y retenciones debitados en los tres bancos, netos de reintegros, marzo a octubre 2026.',
+  inputs: ['bancos_2026'],
+  fn: (b) => {
+    const rr = b.filter((r) => r.tipo === 'Impuestos');
+    const ops = [...new Set(rr.map((r) => r.operador))];
+    const rows = ops.map((op) => {
+      const x = rr.filter((r) => r.operador === op);
+      const o = {operador: op, total: -Math.round(x.reduce((a, r) => a + r.importe, 0))};
+      for (let m = 3; m <= 10; m++) o['m' + m] = -Math.round(x.filter((r) => +r.mes.slice(5) === m).reduce((a, r) => a + r.importe, 0));
+      return o;
+    }).sort((a, c) => c.total - a.total);
+    const t = {operador: 'Total impuestos', total: rows.reduce((a, r) => a + r.total, 0)};
+    for (let m = 3; m <= 10; m++) t['m' + m] = rows.reduce((a, r) => a + r['m' + m], 0);
+    return rows.concat([t]);
+  },
+});
+
+dash.calc('cargas_tabla', {
+  title: 'F. 931 y ADEF por período',
+  description: 'Importe de cada período y su variación contra el mismo mes del año anterior.',
+  inputs: ['cargas_sociales'],
+  fn: (c) => {
+    const pers = [...new Set(c.map((r) => r.periodo))].sort();
+    const get = (con, p) => { const r = c.find((x) => x.concepto === con && x.periodo === p); return r ? r.importe : null; };
+    const prev = (p) => (+p.slice(0, 4) - 1) + p.slice(4);
+    const v = (a, b) => (a != null && b ? Math.round(1000 * (a / b - 1)) / 10 : null);
+    return pers.map((p) => {
+      const f = get('F. 931', p), a = get('ADEF', p);
+      return {periodo: p, f931: f, adef: a, total: (f || 0) + (a || 0), var_931: v(f, get('F. 931', prev(p))), var_adef: v(a, get('ADEF', prev(p)))};
+    }).reverse();
+  },
+});
+
+dash.calc('cargas_ultimo', {
+  title: 'Último F. 931 y ADEF',
+  description: 'El período más reciente con comprobante de cada uno.',
+  inputs: ['cargas_tabla'],
+  fn: (t) => {
+    const f = t.find((r) => r.f931 != null), a = t.find((r) => r.adef != null);
+    return [{f931: f ? f.f931 : null, periodo_931: f ? f.periodo : null, var_931: f ? f.var_931 : null, adef: a ? a.adef : null, periodo_adef: a ? a.periodo : null, var_adef: a ? a.var_adef : null}];
+  },
+});
+
+dash.calc('vacaciones_estado', {
+  title: 'Quién está de vacaciones',
+  description: 'Cada período del calendario de vacaciones, marcado según la fecha de hoy en Buenos Aires.',
+  inputs: ['vacaciones'],
+  fn: (vac) => {
+    const hoy = new Date().toLocaleDateString('sv-SE', {timeZone: 'America/Argentina/Buenos_Aires'});
+    return vac.map((r) => ({persona: r.persona, desde: r.desde, hasta: r.hasta, nota: r.nota || '',
+      estado: r.hasta < hoy ? 'Terminada' : r.desde <= hoy ? 'De vacaciones hoy' : 'Próxima'}));
+  },
+});
+
+dash.loader('vendedores', {description: 'Toma la lista de vendedores del archivo del sistema de la farmacia.', fn: ({answer}) => answer.vendedores});
+dash.loader('sistema_resumen', {description: 'Toma el resumen (fechas del período) del archivo del sistema de la farmacia.', fn: ({answer}) => answer.resumen});
+dash.loader('productos', {description: 'Toma la lista de productos vendidos del archivo del sistema de la farmacia.', fn: ({answer}) => answer.productos});
+</script>
+
+<script>
+/* ---------- pestañas ---------- */
+(() => {
+  const tabs = document.querySelectorAll('.fg .tab');
+  const show = (id) => {
+    document.querySelectorAll('.fg section[data-section]').forEach((s) => { s.hidden = s.id !== id; });
+    tabs.forEach((t) => t.setAttribute('aria-selected', t.dataset.tab === id ? 'true' : 'false'));
+    dash.setLink(id);
+  };
+  tabs.forEach((t) => t.addEventListener('click', () => show(t.dataset.tab)));
+  const h = (location.hash || '').slice(1);
+  if (h && document.getElementById(h) && document.getElementById(h).hasAttribute('data-section')) show(h);
+  window.addEventListener('beforeprint', () => document.querySelectorAll('.fg section[data-section]').forEach((s) => { s.hidden = false; }));
+  window.addEventListener('afterprint', () => { const sel = [...tabs].find((t) => t.getAttribute('aria-selected') === 'true'); show(sel ? sel.dataset.tab : 'ventas'); });
+})();
+</script>
+
+<script>
+/* ---------- cifras sueltas ---------- */
+(() => {
+  const F = window.FG;
+  const txt = (name, id, f) => dash.draw(name, (el) => {
+    const r = dash.data(id);
+    if (r.status !== 'ok' || !r.data || !r.data.length) { el.textContent = r.status === 'error' ? 'sin datos' : '—'; return; }
+    el.textContent = f(r.data[0], r.data);
+  });
+  const signo = (el, v) => { el.classList.toggle('up', v > 0); el.classList.toggle('down', v < 0); };
+  const pctDraw = (name, id, k) => dash.draw(name, (el) => { const r = F.row0(id); el.textContent = r ? F.pct(r[k]) : '—'; if (r) signo(el, r[k]); });
+
+  txt('lead_mes', 'resumen_mes', (r) => F.MESES_L[r.mes - 1].replace(/^./, (c) => c.toUpperCase()));
+  txt('lead_venta', 'resumen_mes', (r) => '$ ' + F.pesos(r.venta_mes));
+  txt('lead_fecha', 'resumen_mes', (r) => F.fecha(r.ultima_fecha));
+  dash.draw('lead_var25', (el) => { const r = F.row0('resumen_mes'); el.textContent = r && r.var_25 != null ? F.f1(Math.abs(r.var_25)) + ' %' : '—'; if (r) signo(el, r.var_25); });
+  txt('lead_dir', 'resumen_mes', (r) => (r.var_25 >= 0 ? 'más' : 'menos'));
+  txt('k_dia', 'resumen_mes', (r) => r.dia + ' de ' + F.MESES_L[r.mes - 1]);
+  txt('k_venta_mes', 'resumen_mes', (r) => F.pesos(r.venta_mes));
+  pctDraw('k_var25', 'resumen_mes', 'var_25');
+  pctDraw('k_var24', 'resumen_mes', 'var_24');
+  txt('k_fecha', 'resumen_mes', (r) => F.fecha(r.ultima_fecha));
+  txt('k_fecha2', 'resumen_mes', (r) => F.fecha(r.ultima_fecha));
+  txt('k_venta_dia', 'resumen_mes', (r) => F.pesos(r.venta_ultimo_dia));
+  txt('k_tickets_dia', 'resumen_mes', (r) => F.ent(r.tickets_ultimo_dia));
+  txt('k_tickets_mes', 'resumen_mes', (r) => F.ent(r.tickets_mes));
+  pctDraw('k_vart25', 'resumen_mes', 'var_tickets_25');
+  txt('k_tprom', 'resumen_mes', (r) => F.pesos(r.ticket_prom));
+  txt('k_anio', 'resumen_mes', (r) => F.pesos(r.venta_anio));
+  pctDraw('k_varanio', 'resumen_mes', 'var_anio');
+  const mant = (cap) => (r) => (cap ? r.mes_ant.replace(/^./, (c) => c.toUpperCase()) : r.mes_ant);
+  ['k_mant1', 'k_mant2', 'd_mant', 't_mant', 't_mant_b', 'f_mant'].forEach((n) => txt(n, 'vs_mes_ant', mant(false)));
+  ['d_mant_b', 'f_mant_b'].forEach((n) => txt(n, 'vs_mes_ant', mant(true)));
+  pctDraw('k_varmant', 'vs_mes_ant', 'var_venta');
+  pctDraw('k_vartmant', 'vs_mes_ant', 'var_tickets');
+  txt('d_dia', 'vs_mes_ant', (r) => r.dia + ' de ' + F.MESES_L[r.mes - 1]);
+  txt('d_dias', 'vs_mes_ant', (r) => F.ent(r.dias));
+  txt('d_dias_ant', 'vs_mes_ant', (r) => F.ent(r.dias_ant));
+  txt('d_dias_comp', 'vs_mes_ant', (r) => F.ent(r.dias_ant_completo));
+  txt('t_dia', 'vs_mes_ant', (r) => F.ent(r.tickets_dia));
+  txt('t_ant', 'vs_mes_ant', (r) => F.ent(r.tickets_dia_ant));
+  pctDraw('t_var', 'vs_mes_ant', 'var_tickets_dia');
+  txt('t_prom', 'vs_mes_ant', (r) => F.pesos(r.ticket_prom));
+  pctDraw('t_prom_var', 'vs_mes_ant', 'var_ticket_prom');
+  txt('f_falta', 'vs_mes_ant', (r) => F.pesos(r.falta));
+  txt('f_comp', 'vs_mes_ant', (r) => F.pesos(r.venta_ant_completo));
+  txt('f_rest', 'vs_mes_ant', (r) => F.ent(r.dias_restantes));
+  txt('f_pordia', 'vs_mes_ant', (r) => (r.falta_por_dia == null ? '—' : F.pesos(r.falta_por_dia)));
+  txt('f_sobra', 'vs_mes_ant', (r) => F.pesos(r.sobra));
+  dash.draw('f_toggle', (el) => {
+    const r = F.row0('vs_mes_ant'); const sup = !!(r && r.superado);
+    const card = el.closest('.card'); if (!card) return;
+    card.querySelectorAll('[data-falta="no"]').forEach((x) => { x.hidden = sup; });
+    card.querySelectorAll('[data-falta="si"]').forEach((x) => { x.hidden = !sup; });
+  });
+  txt('k_vend', 'vendedores', (r) => String(r.VENDEDOR));
+  txt('k_vend_venta', 'vendedores', (r) => F.pesos(r.venta));
+  txt('k_vend_t', 'vendedores', (r) => F.ent(r.tickets));
+  txt('k_vend_hasta', 'sistema_resumen', (r) => F.fecha(r.hasta));
+  txt('vend_hasta', 'sistema_resumen', (r) => F.fecha(r.hasta));
+  txt('k_prod', 'productos', (r) => r.nombre);
+  txt('k_prod_u', 'productos', (r) => F.ent(r.unidades));
+  const prov = (name, p) => dash.draw(name, (el) => {
+    const r = dash.data('pagos_destacados'); const x = r.status === 'ok' && r.data ? r.data.find((d) => d.proveedor === p) : null;
+    el.textContent = x ? F.pesos(x.total) : '—';
+  });
+  prov('k_suizo', 'Droguería Suizo'); prov('k_delsud', 'Droguería Del Sud'); prov('k_cofasa', 'Droguería Cofasa');
+  txt('k931', 'cargas_ultimo', (r) => F.pesos(r.f931));
+  txt('k931p', 'cargas_ultimo', (r) => r.periodo_931);
+  pctDraw('k931v', 'cargas_ultimo', 'var_931');
+  txt('kadef', 'cargas_ultimo', (r) => F.pesos(r.adef));
+  txt('kadefp', 'cargas_ultimo', (r) => r.periodo_adef);
+  pctDraw('kadefv', 'cargas_ultimo', 'var_adef');
+
+  dash.draw('k_vac_hoy', (el) => {
+    const r = dash.data('vacaciones_estado'); if (r.status !== 'ok' || !r.data) { el.textContent = '—'; return; }
+    const h = r.data.filter((x) => x.estado === 'De vacaciones hoy');
+    el.textContent = h.length ? h.map((x) => x.persona).join(', ') : 'Nadie';
+  });
+  dash.draw('k_vac_prox', (el) => {
+    const r = dash.data('vacaciones_estado'); if (r.status !== 'ok' || !r.data) { el.textContent = '—'; return; }
+    const p = r.data.filter((x) => x.estado === 'Próxima').sort((a, b) => (a.desde < b.desde ? -1 : 1));
+    const h = r.data.filter((x) => x.estado === 'De vacaciones hoy');
+    const hs = h.map((x) => x.persona + ' vuelve después del ' + F.fecha(x.hasta)).join('; ');
+    const ps = p.length ? 'Próximas: ' + p.slice(0, 3).map((x) => x.persona + ' desde el ' + F.fecha(x.desde)).join(', ') : 'No hay vacaciones próximas cargadas';
+    el.textContent = (hs ? hs + '. ' : '') + ps;
+  });
+  dash.draw('vac_list', (el) => {
+    el.replaceChildren();
+    const r = dash.data('vacaciones_estado'); if (r.status !== 'ok' || !r.data) return;
+    for (const x of r.data) {
+      const li = document.createElement('li');
+      const b = document.createElement('b'); b.textContent = x.persona; li.append(b);
+      li.append(document.createTextNode(' · ' + F.fecha(x.desde) + (x.hasta !== x.desde ? ' al ' + F.fecha(x.hasta) : '') + ' · ' + x.estado + (x.nota ? ' (' + x.nota + ')' : '')));
+      if (x.estado === 'Terminada') li.style.color = 'var(--color-fg-muted)';
+      if (x.estado === 'De vacaciones hoy') li.style.fontWeight = '600';
+      el.append(li);
+    }
+  });
+  dash.draw('lg25', (el) => { el.replaceChildren(); const i = document.createElement('i'); i.style.background = dash.colors[0]; el.append(i, document.createTextNode('2025')); });
+  dash.draw('lg24', (el) => { el.replaceChildren(); const i = document.createElement('i'); i.style.background = dash.colors[1]; el.append(i, document.createTextNode('2024')); });
+  dash.draw('lg_mens', (el) => {
+    el.replaceChildren();
+    [['2024', dash.colors[1]], ['2025', dash.colors[0]], ['2026', 'var(--color-fg)']].forEach(([t, c]) => { const s = document.createElement('span'); const i = document.createElement('i'); i.style.background = c; s.append(i, document.createTextNode(t)); el.append(s); });
+  });
+})();
+</script>
+
+<script>
+/* ---------- tablas ---------- */
+(() => {
+  const F = window.FG;
+  const fill = (name, id, cols, opts = {}) => dash.draw(name, (tb) => {
+    tb.replaceChildren();
+    const r = dash.data(id);
+    if (r.status === 'error') { const tr = tb.insertRow(); const td = tr.insertCell(); td.colSpan = cols.length; td.textContent = 'No se pudieron leer los datos.'; return; }
+    if (r.status !== 'ok' || !r.data) return;
+    let rows = r.data; if (opts.filter) rows = rows.filter(opts.filter); if (opts.limit) rows = rows.slice(0, opts.limit);
+    rows.forEach((d) => {
+      const tr = tb.insertRow();
+      if (opts.key) tr.dataset.key = encodeURIComponent(String(d[opts.key]));
+      if (opts.cls) { const c = opts.cls(d); if (c) tr.className = c; }
+      cols.forEach(([k, f]) => { const td = tr.insertCell(); const v = d[k]; td.textContent = v == null || v === '' ? '—' : f ? f(v, d) : v; if (k.startsWith('var') && v != null) td.className = v > 0 ? 'up' : v < 0 ? 'down' : ''; });
+    });
+  });
+  const P = (v) => F.pesos(v), E = (v) => F.ent(v), PC = (v) => F.pct(v);
+  const meses = (a, b) => d3.range(a, b + 1).map((m) => ['m' + m, P]);
+  fill('tb_ie', 'ingresos_egresos', [['mes_nombre'], ['ingresos', P], ['egresos', P], ['diferencia', P], ['var_ingresos', PC], ['egresos_vs_ant', PC]], {key: 'mes_nombre', cls: (d) => (d.mes === 13 ? 'tot' : '')});
+  fill('tb_comp', 'comparacion_mes', [['anio'], ['venta', P], ['tickets', E], ['ticket_prom', P], ['var_venta', PC], ['venta_mes_completo', P]]);
+  fill('tb_mensual', 'mensual_comp', [['mes_nombre', (v, d) => v + (d.parcial ? ' (en curso)' : '')], ['v2024', P], ['v2025', P], ['v2026', P], ['var_26_25', PC], ['t2024', E], ['t2025', E], ['t2026', E]], {key: 'mes_nombre'});
+  fill('tb_dest', 'pagos_destacados', [['proveedor'], ['total', P], ['pagos', E], ...meses(1, 12)], {cls: (d) => (d.proveedor.startsWith('Droguería') ? 'hl' : '')});
+  fill('tb_cat', 'pagos_categoria', [['categoria'], ['total', P], ...meses(1, 12)], {cls: (d) => (d.categoria === 'Total' ? 'tot' : '')});
+  fill('tb_prov', 'pagos_proveedores', [['proveedor'], ['categoria'], ['total', P], ['pagos', E], ['ultimo', F.fecha], ...meses(1, 11)], {cls: (d) => (d.destacado ? 'hl' : '')});
+  fill('tb_ing', 'bancos_ingresos', [['categoria'], ['total', P], ...meses(3, 10)], {cls: (d) => (d.categoria === 'Total recibido' ? 'tot' : '')});
+  fill('tb_oper', 'bancos_operadores', [['operador'], ['categoria'], ['bancos'], ['total', P], ['movimientos', E]]);
+  fill('tb_imp', 'bancos_impuestos', [['operador'], ['total', P], ...meses(3, 10)], {cls: (d) => (d.operador === 'Total impuestos' ? 'tot' : '')});
+  fill('tb_cargas', 'cargas_tabla', [['periodo'], ['f931', P], ['var_931', PC], ['adef', P], ['var_adef', PC], ['total', P]]);
+  fill('tb_vend', 'vendedores', [['VENDEDOR'], ['venta', P], ['tickets', E], ['ticket_prom', P], ['dias_activo', E]]);
+  fill('tb_prod', 'productos', [['nombre'], ['seg'], ['unidades', E], ['importe', P], ['tickets', E], ['stock', E]], {limit: 20, key: 'n'});
+})();
+</script>
+
+<script>
+/* ---------- leyendas que toman los colores del tablero ---------- */
+(() => {
+  const sw = (name, c, label) => dash.draw(name, (el) => { el.replaceChildren(); const i = document.createElement('i'); i.style.background = c(); el.append(i, document.createTextNode(label)); });
+  sw('lg_ing', () => dash.colors[0], 'Ingresos');
+  sw('lg_dest', () => dash.colors[0], 'Droguerías destacadas');
+  sw('lg_931', () => dash.colors[0], 'F. 931');
+  sw('lg_adef', () => dash.colors[1], 'ADEF');
+})();
+</script>
+
+<script>
+/* ---------- gráficos ---------- */
+(() => {
+  const F = window.FG;
+  const tip = (el) => { const t = document.createElement('div'); t.className = 'tip'; t.hidden = true; el.append(t); return t; };
+  const place = (el, t, x, y) => { const w = el.clientWidth; t.hidden = false; const tw = t.offsetWidth; t.style.left = Math.max(0, Math.min(w - tw, x + 12)) + 'px'; t.style.top = Math.max(0, y - 10) + 'px'; };
+  const tipLines = (t, head, lines) => { t.replaceChildren(); const b = document.createElement('b'); b.textContent = head; t.append(b); lines.forEach((s) => { const d = document.createElement('div'); d.textContent = s; t.append(d); }); };
+  const fail = (el, r) => { el.replaceChildren(); if (r.status === 'error') { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'No se pudieron leer los datos de este gráfico.'; el.append(p); } else el.textContent = '—'; };
+  const svgFor = (el, H) => d3.select(el).append('svg').attr('width', el.clientWidth || 600).attr('height', H).attr('role', 'img').attr('aria-label', el.getAttribute('aria-label') || '');
+  const leftMargin = (svg, labels) => { const g = svg.append('g'); g.selectAll('text').data(labels).join('text').style('font-size', '11px').text((d) => d); let w = 0; g.selectAll('text').each(function () { w = Math.max(w, this.getComputedTextLength()); }); g.remove(); return Math.max(40, Math.ceil(w) + 10); };
+  const yAxis = (svg, ys, ticks, fmt, m, W) => svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(ys).tickValues(ticks).tickFormat(fmt).tickSize(-(W - m.l - m.r))).call((g) => { g.select('.domain').remove(); g.selectAll('line').attr('stroke', 'var(--cds-chart-grid)'); });
+  const xAxis = (svg, scale, vals, fmt, H, m) => svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(scale).tickValues(vals).tickFormat(fmt).tickSizeOuter(0)).call((g) => g.select('.domain').attr('stroke', 'var(--cds-chart-axis)'));
+  const thin = (dom, W, l, px) => { const every = Math.max(1, Math.ceil(dom.length / Math.max(2, Math.floor((W - l) / px)))); return dom.filter((d, i) => i % every === 0); };
+
+  function lines(el, rows, series, x, xfmt, yfmt, valfmt, H) {
+    el.replaceChildren();
+    const W = el.clientWidth || 600;
+    const svg = svgFor(el, H);
+    const vals = rows.flatMap((r) => series.map((s) => r[s.key])).filter((v) => v != null);
+    const ys = d3.scaleLinear().domain([0, d3.max(vals) || 1]).nice(); const ticks = ys.ticks(5);
+    const m = {t: 10, r: 14, b: 26, l: leftMargin(svg, ticks.map(yfmt))}; ys.range([H - m.b, m.t]);
+    const xs = d3.scalePoint().domain(rows.map((r) => r[x])).range([m.l, W - m.r]);
+    xAxis(svg, xs, thin(xs.domain(), W, m.l, 44), xfmt, H, m); yAxis(svg, ys, ticks, yfmt, m, W);
+    series.forEach((s) => {
+      const pts = rows.filter((r) => r[s.key] != null);
+      svg.append('path').datum(pts).attr('fill', 'none').attr('stroke-width', s.w || 2).attr('stroke-linejoin', 'round').style('stroke', s.color).attr('d', d3.line().x((r) => xs(r[x])).y((r) => ys(r[s.key])));
+      if (s.dots) svg.append('g').selectAll('circle').data(pts).join('circle').attr('r', 2.5).attr('cx', (r) => xs(r[x])).attr('cy', (r) => ys(r[s.key])).style('fill', s.color);
+    });
+    const t = tip(el);
+    const hl = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-reference)').attr('opacity', 0);
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', Math.max(0, W - m.l - m.r)).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+      .on('pointermove', (ev) => {
+        const [px, py] = d3.pointer(ev); const i = Math.max(0, Math.min(rows.length - 1, Math.round((px - m.l) / (xs.step() || 1))));
+        const r = rows[i]; if (!r) return; hl.attr('x1', xs(r[x])).attr('x2', xs(r[x])).attr('opacity', 1);
+        tipLines(t, xfmt(r[x]), series.map((s) => s.label + ': ' + (r[s.key] == null ? '—' : valfmt(r[s.key]))));
+        place(el, t, px, py);
+      })
+      .on('pointerleave', () => { t.hidden = true; hl.attr('opacity', 0); });
+  }
+
+  function bars(el, rows, keys, colors, labels, x, xfmt, H, stacked) {
+    el.replaceChildren();
+    const W = el.clientWidth || 600;
+    const svg = svgFor(el, H);
+    const top = (r) => (stacked ? keys.reduce((a, k) => a + Math.max(0, r[k] || 0), 0) : d3.max(keys, (k) => r[k] || 0));
+    const ys = d3.scaleLinear().domain([0, d3.max(rows, top) || 1]).nice(); const ticks = ys.ticks(5);
+    const m = {t: 10, r: 8, b: 26, l: leftMargin(svg, ticks.map(F.short))}; ys.range([H - m.b, m.t]);
+    const x0 = d3.scaleBand().domain(rows.map((r) => r[x])).range([m.l, W - m.r]).padding(0.2);
+    const x1 = d3.scaleBand().domain(keys).range([0, x0.bandwidth()]).padding(0.08);
+    xAxis(svg, x0, thin(x0.domain(), W, m.l, 44), xfmt, H, m); yAxis(svg, ys, ticks, F.short, m, W);
+    const t = tip(el);
+    const g = svg.append('g').selectAll('g').data(rows).join('g').attr('transform', (r) => `translate(${x0(r[x])},0)`);
+    g.selectAll('rect.b').data((r) => { let acc = 0; return keys.map((k, i) => { const v = Math.max(0, r[k] || 0); const o = {k, i, v, r, y0: acc}; if (stacked) acc += v; return o; }); }).join('rect').attr('class', 'b')
+      .attr('x', (d) => (stacked ? 0 : x1(d.k))).attr('width', stacked ? x0.bandwidth() : x1.bandwidth())
+      .attr('y', (d) => ys(d.y0 + d.v)).attr('height', (d) => ys(d.y0) - ys(d.y0 + d.v)).style('fill', (d) => colors[d.i]);
+    g.append('rect').attr('x', 0).attr('y', m.t).attr('width', x0.bandwidth()).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+      .on('pointermove', (ev, r) => { const [px, py] = d3.pointer(ev, el); tipLines(t, r.mes_nombre || xfmt(r[x]), keys.map((k, i) => labels[i] + ': ' + (r[k] == null ? 'sin datos' : '$ ' + F.pesos(r[k])))); place(el, t, px, py); })
+      .on('pointerleave', () => { t.hidden = true; });
+  }
+
+  function hbars(el, rows, label, val, colorFn, info) {
+    el.replaceChildren();
+    const W = el.clientWidth || 600, bh = 24, H = rows.length * bh + 8;
+    const svg = svgFor(el, H);
+    const lw = Math.min(200, Math.round(W * 0.38));
+    const xs = d3.scaleLinear().domain([0, d3.max(rows, (r) => r[val]) || 1]).range([lw + 6, Math.max(lw + 40, W - 80)]);
+    const maxCh = Math.max(8, Math.floor(lw / 6.2));
+    const t = tip(el);
+    const g = svg.selectAll('g').data(rows).join('g').attr('transform', (r, i) => `translate(0,${i * bh + 4})`);
+    g.append('text').attr('x', lw).attr('y', bh / 2).attr('dy', '0.32em').attr('text-anchor', 'end').text((r) => (String(r[label]).length > maxCh ? String(r[label]).slice(0, maxCh - 1) + '…' : String(r[label])));
+    g.append('rect').attr('x', xs(0)).attr('y', 4).attr('height', bh - 10).attr('width', (r) => Math.max(1, xs(r[val]) - xs(0))).style('fill', colorFn);
+    g.append('text').attr('x', (r) => xs(r[val]) + 4).attr('y', bh / 2).attr('dy', '0.32em').text((r) => '$ ' + F.short(r[val]));
+    g.append('rect').attr('x', 0).attr('y', 0).attr('width', W).attr('height', bh).attr('fill', 'transparent')
+      .on('pointermove', (ev, r) => { const [px, py] = d3.pointer(ev, el); tipLines(t, String(r[label]), info(r)); place(el, t, px, py); })
+      .on('pointerleave', () => { t.hidden = true; });
+  }
+
+  const yearSeries = (pre, cut) => [
+    {key: pre + '2024', label: '2024', color: dash.colors[1], w: 1.5},
+    {key: pre + '2025', label: '2025', color: dash.colors[0], w: 1.5},
+    {key: pre + '2026', label: '2026', color: 'var(--color-fg)', w: 2.5, dots: true},
+  ];
+  const mensualRows = (f) => { const r = dash.data('mensual_comp'); return r.status === 'ok' && r.data && r.data.length ? r.data.map(f) : null; };
+
+  dash.draw('c_acum', (el) => {
+    const r = dash.data('diario_mes'); if (r.status !== 'ok' || !r.data || !r.data.length) return fail(el, r);
+    lines(el, r.data, [{key: 'a0', label: '2024', color: dash.colors[1], w: 1.5}, {key: 'a1', label: '2025', color: dash.colors[0], w: 1.5}, {key: 'a2', label: '2026', color: 'var(--color-fg)', w: 2.5}], 'dia', (d) => 'Día ' + d, F.short, (v) => '$ ' + F.pesos(v), 300);
+  });
+  dash.draw('c_mensual', (el) => {
+    const rows = mensualRows((d) => ({mes: d.mes, v2024: d.v2024, v2025: d.v2025, v2026: d.parcial ? null : d.v2026}));
+    if (!rows) return fail(el, dash.data('mensual_comp'));
+    lines(el, rows, yearSeries('v'), 'mes', (m) => F.MESES[m - 1], F.short, (v) => '$ ' + F.pesos(v), 280);
+  });
+  dash.draw('c_tickets', (el) => {
+    const rows = mensualRows((d) => ({mes: d.mes, t2024: d.t2024, t2025: d.t2025, t2026: d.parcial ? null : d.t2026}));
+    if (!rows) return fail(el, dash.data('mensual_comp'));
+    lines(el, rows, yearSeries('t'), 'mes', (m) => F.MESES[m - 1], (v) => F.ent(v), (v) => F.ent(v) + ' tickets', 220);
+  });
+  dash.draw('c_tprom', (el) => {
+    const tp = (v, t) => (v != null && t ? Math.round(v / t) : null);
+    const rows = mensualRows((d) => ({mes: d.mes, p2024: tp(d.v2024, d.t2024), p2025: tp(d.v2025, d.t2025), p2026: tp(d.v2026, d.t2026)}));
+    if (!rows) return fail(el, dash.data('mensual_comp'));
+    lines(el, rows, yearSeries('p'), 'mes', (m) => F.MESES[m - 1], F.short, (v) => '$ ' + F.pesos(v), 220);
+  });
+  dash.draw('c_ie', (el) => {
+    const r = dash.data('ingresos_egresos'); if (r.status !== 'ok' || !r.data || !r.data.length) return fail(el, r);
+    bars(el, r.data.filter((d) => d.mes <= 12), ['ingresos', 'egresos'], [dash.colors[0], 'var(--cds-chart-muted)'], ['Ingresos', 'Egresos'], 'mes', (m) => F.MESES[m - 1], 260, false);
+  });
+  dash.draw('c_prov', (el) => {
+    const r = dash.data('pagos_proveedores'); if (r.status !== 'ok' || !r.data) return fail(el, r);
+    hbars(el, r.data.slice(0, 15), 'proveedor', 'total', (d) => (d.destacado || d.categoria === 'Droguerías' ? dash.colors[0] : 'var(--cds-chart-muted)'), (d) => [d.categoria, '$ ' + F.pesos(d.total) + ' en ' + F.ent(d.pagos) + ' pagos']);
+  });
+  dash.draw('c_oper', (el) => {
+    const r = dash.data('bancos_operadores'); if (r.status !== 'ok' || !r.data) return fail(el, r);
+    const cats = [...new Set(r.data.map((d) => d.categoria))];
+    hbars(el, r.data.slice(0, 15), 'operador', 'total', (d) => dash.colors[cats.indexOf(d.categoria) % dash.colors.length], (d) => [d.categoria + ' · ' + d.bancos, '$ ' + F.pesos(d.total) + ' en ' + F.ent(d.movimientos) + ' acreditaciones']);
+  });
+  dash.draw('c_cargas', (el) => {
+    const r = dash.data('cargas_tabla'); if (r.status !== 'ok' || !r.data || !r.data.length) return fail(el, r);
+    const rows = r.data.slice().reverse();
+    bars(el, rows, ['f931', 'adef'], [dash.colors[0], dash.colors[1]], ['F. 931', 'ADEF'], 'periodo', (p) => F.MESES[+p.slice(5) - 1] + ' ' + p.slice(2, 4), 260, true);
+  });
+  dash.draw('c_vend', (el) => {
+    const r = dash.data('vendedores'); if (r.status !== 'ok' || !r.data) return fail(el, r);
+    const rows = r.data.map((d) => ({...d, cod: 'Código ' + d.VENDEDOR}));
+    hbars(el, rows, 'cod', 'venta', () => dash.colors[0], (d) => ['$ ' + F.pesos(d.venta), F.ent(d.tickets) + ' tickets · ' + F.ent(d.dias_activo) + ' días']);
+  });
+})();
+</script>
+
+<p class="sitio-pie">Farmacia Central Haedo · datos de la planilla del Drive, actualizados todas las noches.</p>
+</div>
+</body>
+</html>
