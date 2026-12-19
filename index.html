@@ -54,6 +54,7 @@ window.dash = (() => {
     ventas_2026: 'data/ventas_2026.json', ventas_hist: 'data/ventas_hist.json', pagos_2026: 'data/pagos_2026.json',
     bancos_2026: 'data/bancos_2026.json', cargas_sociales: 'data/cargas_sociales.json', vacaciones: 'data/vacaciones.json',
     vendedores: 'data/sistema.json', sistema_resumen: 'data/sistema.json', productos: 'data/productos.json',
+    horarios_tickets: 'data/horarios_tickets.json', recetas_vendedor_dia: 'data/recetas_vendedor_dia.json',
   };
   const raw = {}, st = {}, loaders = {}, calcs = {}, draws = [], subs = [];
   let memo = {}, ready = false;
@@ -131,6 +132,7 @@ window.dash = (() => {
 .fg .up{color:var(--color-ok)} .fg .down{color:var(--color-bad)}
 .fg .chart{position:relative;min-height:260px;width:100%}
 .fg .chart.sm{min-height:200px}
+.fg .chart.hm{min-height:200px}
 .fg .tw{overflow-x:auto;margin-top:var(--cds-gap-sm)}
 .fg table.t{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums}
 .fg table.t th,.fg table.t td{padding:6px 8px;border-bottom:1px solid var(--color-border-line);text-align:right;white-space:nowrap}
@@ -197,6 +199,7 @@ window.dash = (() => {
 
 <nav class="tabs" role="tablist" aria-label="Pantallas">
   <button class="tab" role="tab" data-tab="ventas" aria-selected="true">Ventas y tickets</button>
+  <button class="tab" role="tab" data-tab="horarios" aria-selected="false">Días y horarios</button>
   <button class="tab" role="tab" data-tab="pagos" aria-selected="false">Ingresos y pagos</button>
   <button class="tab" role="tab" data-tab="bancos" aria-selected="false">Bancos</button>
   <button class="tab" role="tab" data-tab="cargas" aria-selected="false">931 y ADEF</button>
@@ -238,9 +241,9 @@ window.dash = (() => {
 
   <h2 id="h-comp">El mes en curso contra los mismos días de años anteriores</h2>
   <div class="tw"><table class="t" id="t-comp" data-source="comparacion_mes" data-row-key="anio">
-    <thead><tr><th>Año</th><th data-field="venta">Venta ($)</th><th data-field="tickets">Tickets</th><th data-field="ticket_prom">Ticket prom. ($)</th><th data-field="var_venta">Var. venta 2026</th><th data-field="venta_mes_completo">Mes completo ($)</th></tr></thead>
+    <thead><tr><th>Año</th><th data-field="dias">Días trabajados</th><th data-field="venta">Venta ($)</th><th data-field="venta_dia">Venta por día ($)</th><th data-field="tickets">Tickets</th><th data-field="ticket_prom">Ticket prom. ($)</th><th data-field="var_venta">Var. venta 2026</th><th data-field="var_venta_dia">Var. por día 2026</th><th data-field="venta_mes_completo">Mes completo ($)</th><th data-field="dias_mes_completo">Días mes completo</th></tr></thead>
     <tbody data-draw="tb_comp"></tbody></table></div>
-  <p class="muted">La variación compara 2026 contra cada año, en pesos corrientes. "Mes completo" es lo vendido en todo el mes de ese año.</p>
+  <p class="muted">La variación compara 2026 contra cada año, en pesos corrientes. "Días trabajados" son los días con informe Z en esas fechas; "Var. por día" compara la venta por día trabajado, así no pesa que un año haya tenido más o menos días abiertos. "Mes completo" es lo vendido en todo el mes de ese año.</p>
 
   <h2 id="h-mensual">Venta por mes: 2024, 2025 y 2026</h2>
   <div class="legend" data-draw="lg_mens"></div>
@@ -264,11 +267,41 @@ window.dash = (() => {
 
   <h2 id="h-mensual-t">Venta y tickets por mes, en números</h2>
   <div class="tw"><table class="t" id="t-mensual" data-source="mensual_comp" data-row-key="mes_nombre">
-    <thead><tr><th>Mes</th><th data-field="v2024">2024 ($)</th><th data-field="v2025">2025 ($)</th><th data-field="v2026">2026 ($)</th><th data-field="var_26_25">26 vs 25</th><th data-field="t2024">Tickets 24</th><th data-field="t2025">Tickets 25</th><th data-field="t2026">Tickets 26</th></tr></thead>
+    <thead><tr><th>Mes</th><th data-field="v2024">2024 ($)</th><th data-field="v2025">2025 ($)</th><th data-field="v2026">2026 ($)</th><th data-field="var_26_25">26 vs 25</th><th data-field="d2024">Días 24</th><th data-field="d2025">Días 25</th><th data-field="d2026">Días 26</th><th data-field="var_dia_26_25">Por día 26 vs 25</th><th data-field="t2024">Tickets 24</th><th data-field="t2025">Tickets 25</th><th data-field="t2026">Tickets 26</th></tr></thead>
     <tbody data-draw="tb_mensual"></tbody></table></div>
 </section>
 
 <!-- ================= INGRESOS Y PAGOS ================= -->
+<section id="horarios" data-section hidden>
+  <h2 id="h-dsem">Qué día de la semana se vende más</h2>
+  <p class="lead" data-draw="dsem_txt">—</p>
+  <div class="legend"><span data-draw="lg_h26"></span><span data-draw="lg_h25"></span></div>
+  <div class="chart sm" id="c-dsem" data-draw="c_dsem" data-source="dias_semana" role="img" aria-label="Venta promedio por día trabajado según el día de la semana, 2026 y 2025"></div>
+  <div class="tw"><table class="t" id="t-dsem" data-source="dias_semana" data-row-key="dia">
+    <thead><tr><th>Día</th><th data-field="dias_26">Días 2026</th><th data-field="venta_dia_26">Venta por día 2026 ($)</th><th data-field="idx_26">vs. promedio</th><th data-field="tickets_dia_26">Tickets por día</th><th data-field="ticket_prom_26">Ticket prom. ($)</th><th data-field="dias_25">Días 2025</th><th data-field="venta_dia_25">Venta por día 2025 ($)</th><th data-field="var_dia">Por día 26 vs 25</th></tr></thead>
+    <tbody data-draw="tb_dsem"></tbody></table></div>
+  <p class="muted">De los cierres Z de la planilla: 2026 desde el 1/1 hasta el último día cargado, y 2025 completo. Cada día de la semana se promedia sobre los días en que se trabajó, así no pesa que en el año haya más lunes que sábados. "vs. promedio" compara con el promedio de todos los días trabajados de 2026. Pesos corrientes.</p>
+
+  <h2 id="h-smes">En qué parte del mes se vende más</h2>
+  <p class="lead" data-draw="smes_txt">—</p>
+  <div class="tw"><table class="t" id="t-smes" data-source="semana_mes" data-row-key="tramo">
+    <thead><tr><th>Días del mes</th><th data-field="dias_26">Días 2026</th><th data-field="venta_dia_26">Venta por día 2026 ($)</th><th data-field="idx_26">vs. promedio 2026</th><th data-field="tickets_dia_26">Tickets por día</th><th data-field="venta_dia_25">Venta por día 2025 ($)</th><th data-field="idx_25">vs. promedio 2025</th></tr></thead>
+    <tbody data-draw="tb_smes"></tbody></table></div>
+  <p class="muted">Mismos cierres Z, agrupados por el día del mes. Con inflación, la última semana de cada mes sale un poco favorecida frente a la primera.</p>
+
+  <h2 id="h-heat">A qué hora entra más gente</h2>
+  <p class="lead" data-draw="heat_txt">—</p>
+  <div class="chart hm" id="c-heat" data-draw="c_heat" data-source="horarios_tickets" role="img" aria-label="Tickets promedio por hora y día de la semana"></div>
+  <p class="muted">Tickets promedio en cada hora (la columna 9 es de 9 a 10, y así; no se muestran las horas con menos de 5 tickets), según el sistema de la farmacia. Son los 89 días anteriores al 7/11/2026, el último corte de los archivos CPBTEMI y CPBTOPER que se pudo procesar. Más oscuro, más tickets. Para actualizarlo hacen falta copias nuevas de esos dos archivos.</p>
+
+  <h2 id="h-vdia">Qué día rinde más cada vendedor</h2>
+  <p class="lead" data-draw="vdia_txt">—</p>
+  <div class="chart" id="c-vdia" data-draw="c_vdia" data-source="vend_dia" role="img" aria-label="Ventas con receta por día trabajado, por vendedor y día de la semana"></div>
+  <div class="tw"><table class="t" id="t-vdia" data-source="vend_dia" data-row-key="vendedor">
+    <thead><tr><th>Vendedor</th><th data-field="d0">Lun</th><th data-field="d1">Mar</th><th data-field="d2">Mié</th><th data-field="d3">Jue</th><th data-field="d4">Vie</th><th data-field="d5">Sáb</th><th data-field="d6">Dom</th><th data-field="por_dia">Promedio</th><th data-field="mejor">Mejor día</th><th data-field="ventas">Ventas</th></tr></thead>
+    <tbody data-draw="tb_vdia"></tbody></table></div>
+  <p class="muted">Ventas con receta por día trabajado: las ventas de cada vendedor en ese día de la semana, divididas por los días en que vendió algo ese día. Salen del archivo VTACTRL del sistema, últimos 6 meses al 5/12/2026. En el gráfico cada fila se colorea respecto del propio vendedor: lo más oscuro es su mejor día. El mejor día solo cuenta días de la semana con 4 o más jornadas trabajadas. VTACTRL no trae la hora ni las ventas sin receta: para ver horarios por vendedor y todas las ventas hacen falta copias de CPBTEMI y CPBTOPER.</p>
+</section>
 <section id="pagos" data-section hidden>
   <h2 id="h-ie">Ingresos y egresos por mes, 2026</h2>
   <p class="muted">Ingresos: venta de los informes Z (hoja "2 Ventas y cobros Z"). Egresos: pagos de la hoja "1 Pagos", sin los traspasos entre cuentas propias del titular ni los pagos a personal y profesionales (esta versión web no los incluye). El mes en curso está incompleto y no se compara.</p>
@@ -491,7 +524,7 @@ dash.calc('ingresos_egresos', {
 
 dash.calc('comparacion_mes', {
   title: 'Mes en curso contra los mismos días de años anteriores',
-  description: 'Del día 1 al último día cargado del mes en curso, en 2026, 2025 y 2024.',
+  description: 'Del día 1 al último día cargado del mes en curso, en 2026, 2025 y 2024, con los días trabajados (días con informe Z) y la venta por día trabajado.',
   inputs: ['ventas_2026', 'ventas_hist'],
   fn: (v26, hist) => {
     if (!v26.length) return [];
@@ -499,15 +532,17 @@ dash.calc('comparacion_mes', {
     const last = v26.reduce((a, r) => (r.fecha > a.fecha ? r : a));
     const m = last.mes, d = last.dia;
     const out = [];
-    let base = null;
+    let base = null, baseDia = null;
     for (const y of [last.anio, last.anio - 1, last.anio - 2]) {
       const rows = all.filter((r) => r.anio === y && r.mes === m && r.dia <= d);
       const venta = rows.reduce((a, r) => a + r.venta, 0), tickets = rows.reduce((a, r) => a + r.tickets, 0);
-      const full = all.filter((r) => r.anio === y && r.mes === m).reduce((a, r) => a + r.venta, 0);
-      if (base == null) base = venta;
-      out.push({anio: String(y), venta: Math.round(venta), tickets, ticket_prom: tickets ? Math.round(venta / tickets) : null,
+      const fullRows = all.filter((r) => r.anio === y && r.mes === m), full = fullRows.reduce((a, r) => a + r.venta, 0);
+      const dias = rows.length, vdia = dias ? venta / dias : null;
+      if (base == null) { base = venta; baseDia = vdia; }
+      out.push({anio: String(y), dias, venta: Math.round(venta), venta_dia: vdia == null ? null : Math.round(vdia), tickets, ticket_prom: tickets ? Math.round(venta / tickets) : null,
         var_venta: y === last.anio ? null : (venta ? Math.round(1000 * (base / venta - 1)) / 10 : null),
-        venta_mes_completo: y === last.anio ? null : Math.round(full)});
+        var_venta_dia: y === last.anio ? null : (vdia && baseDia != null ? Math.round(1000 * (baseDia / vdia - 1)) / 10 : null),
+        venta_mes_completo: y === last.anio ? null : Math.round(full), dias_mes_completo: y === last.anio ? null : fullRows.length});
     }
     return out;
   },
@@ -515,7 +550,7 @@ dash.calc('comparacion_mes', {
 
 dash.calc('mensual_comp', {
   title: 'Venta y tickets por mes, 2024 a 2026',
-  description: 'Suma por mes de los informes Z de cada año.',
+  description: 'Suma por mes de los informes Z de cada año, con los días trabajados (días con informe Z) y la variación de la venta por día trabajado.',
   inputs: ['ventas_2026', 'ventas_hist'],
   fn: (v26, hist) => {
     const all = v26.concat(hist);
@@ -528,8 +563,10 @@ dash.calc('mensual_comp', {
         const rows = all.filter((x) => x.anio === y && x.mes === m);
         r['v' + y] = rows.length ? Math.round(rows.reduce((a, x) => a + x.venta, 0)) : null;
         r['t' + y] = rows.length ? rows.reduce((a, x) => a + x.tickets, 0) : null;
+        r['d' + y] = rows.length || null;
       }
       r.var_26_25 = r.v2026 && r.v2025 && !(last && m === last.mes) ? Math.round(1000 * (r.v2026 / r.v2025 - 1)) / 10 : null;
+      r.var_dia_26_25 = r.v2026 && r.v2025 && r.d2026 && r.d2025 ? Math.round(1000 * ((r.v2026 / r.d2026) / (r.v2025 / r.d2025) - 1)) / 10 : null;
       r.parcial = !!(last && m === last.mes);
       out.push(r);
     }
@@ -705,6 +742,244 @@ dash.loader('productos', {description: 'Toma la lista de productos vendidos del 
 </script>
 
 <script>
+/* ---------- días y horarios ---------- */
+dash.calc('dias_semana', {
+  title: 'Venta por día de la semana',
+  description: 'Venta y tickets de los informes Z promediados por día trabajado, según el día de la semana, en 2026 y 2025.',
+  inputs: ['ventas_2026', 'ventas_hist'],
+  fn: (v26, hist) => {
+    const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+    const dow = (f) => (new Date(f + 'T00:00:00Z').getUTCDay() + 6) % 7;
+    const agg = (rows) => { const o = DIAS.map(() => ({n: 0, v: 0, t: 0})); rows.forEach((r) => { const a = o[dow(r.fecha)]; a.n++; a.v += +r.venta; a.t += +r.tickets; }); return o; };
+    const h25 = hist.filter((r) => +r.anio === 2025);
+    const a26 = agg(v26), a25 = agg(h25);
+    const p26 = v26.length ? v26.reduce((s, r) => s + +r.venta, 0) / v26.length : null;
+    const pct = (a, b) => (a != null && b ? Math.round(1000 * (a / b - 1)) / 10 : null);
+    return DIAS.map((d, i) => {
+      const x = a26[i], y = a25[i], vd = x.n ? x.v / x.n : null, vd25 = y.n ? y.v / y.n : null;
+      return {dow: i, dia: d, dias_26: x.n, venta_dia_26: vd == null ? null : Math.round(vd), idx_26: pct(vd, p26),
+        tickets_dia_26: x.n ? Math.round(x.t / x.n) : null, ticket_prom_26: x.t ? Math.round(x.v / x.t) : null,
+        dias_25: y.n, venta_dia_25: vd25 == null ? null : Math.round(vd25), var_dia: pct(vd, vd25)};
+    }).filter((r) => r.dias_26 || r.dias_25);
+  },
+});
+
+dash.calc('semana_mes', {
+  title: 'Venta según la parte del mes',
+  description: 'Venta de los informes Z promediada por día trabajado según el día del mes (1 al 7, 8 al 14, 15 al 21, 22 a fin de mes), en 2026 y 2025.',
+  inputs: ['ventas_2026', 'ventas_hist'],
+  fn: (v26, hist) => {
+    const T = ['Del 1 al 7', 'Del 8 al 14', 'Del 15 al 21', 'Del 22 a fin de mes'];
+    const tramo = (d) => (d <= 7 ? 0 : d <= 14 ? 1 : d <= 21 ? 2 : 3);
+    const agg = (rows) => { const o = T.map(() => ({n: 0, v: 0, t: 0})); rows.forEach((r) => { const a = o[tramo(+r.dia)]; a.n++; a.v += +r.venta; a.t += +r.tickets; }); return o; };
+    const h25 = hist.filter((r) => +r.anio === 2025);
+    const a26 = agg(v26), a25 = agg(h25);
+    const p26 = v26.length ? v26.reduce((s, r) => s + +r.venta, 0) / v26.length : null;
+    const p25 = h25.length ? h25.reduce((s, r) => s + +r.venta, 0) / h25.length : null;
+    const pct = (a, b) => (a != null && b ? Math.round(1000 * (a / b - 1)) / 10 : null);
+    return T.map((t, i) => {
+      const x = a26[i], y = a25[i], vd = x.n ? x.v / x.n : null, vd25 = y.n ? y.v / y.n : null;
+      return {n: i, tramo: t, dias_26: x.n, venta_dia_26: vd == null ? null : Math.round(vd), idx_26: pct(vd, p26),
+        tickets_dia_26: x.n ? Math.round(x.t / x.n) : null, venta_dia_25: vd25 == null ? null : Math.round(vd25), idx_25: pct(vd25, p25)};
+    });
+  },
+});
+
+dash.calc('vend_dia', {
+  title: 'Ventas con receta por vendedor y día de la semana',
+  description: 'Ventas con receta por día trabajado de cada vendedor según el día de la semana, su promedio y su mejor día (entre los días con 4 o más jornadas).',
+  inputs: ['recetas_vendedor_dia'],
+  fn: (rows) => {
+    const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+    const by = {};
+    rows.forEach((r) => {
+      const v = String(r.vendedor), o = by[v] || (by[v] = {vendedor: v, ventas: 0, jornadas: 0, d0: null, d1: null, d2: null, d3: null, d4: null, d5: null, d6: null});
+      o['d' + r.dow] = +r.por_dia; o['n' + r.dow] = +r.dias; o.ventas += +r.ventas; o.jornadas += +r.dias;
+    });
+    return Object.values(by).map((o) => {
+      let best = null;
+      for (let i = 0; i < 7; i++) if (o['d' + i] != null && (o['n' + i] || 0) >= 4 && (best == null || o['d' + i] > o['d' + best])) best = i;
+      const out = {vendedor: o.vendedor, ventas: o.ventas, jornadas: o.jornadas, por_dia: o.jornadas ? Math.round(10 * o.ventas / o.jornadas) / 10 : null, mejor: best == null ? null : DIAS[best]};
+      for (let i = 0; i < 7; i++) out['d' + i] = o['d' + i];
+      return out;
+    }).sort((a, b) => b.ventas - a.ventas);
+  },
+});
+
+(() => {
+  const F = window.FG;
+  const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  const COR = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const ok = (r) => r.status === 'ok' && Array.isArray(r.data) && r.data.length;
+  const fail = (el, r) => {
+    el.replaceChildren();
+    if (r.status === 'error') { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'No se pudieron leer los datos de este gráfico.'; el.append(p); return; }
+    el.textContent = '—';
+  };
+  const mark = (tag, ds, field, where, txt) => { const s = document.createElement(tag); s.dataset.source = ds; s.dataset.field = field; if (where) s.dataset.where = where; s.textContent = txt; return s; };
+  const tipAt = (el, tip, ev, lines, W) => {
+    const [mx, my] = d3.pointer(ev, el);
+    tip.style('display', null).selectAll('*').remove();
+    tip.append('b').text(lines[0]); lines.slice(1).forEach((l) => tip.append('div').text(l));
+    const tw = tip.node().offsetWidth;
+    tip.style('left', Math.max(0, Math.min(W - tw, mx + 12)) + 'px').style('top', (my + 14) + 'px');
+  };
+
+  /* leyendas */
+  const sw = (name, c, label) => dash.draw(name, (el) => { el.replaceChildren(); const i = document.createElement('i'); i.style.background = c(); el.append(i, document.createTextNode(label)); });
+  sw('lg_h26', () => dash.colors[0], '2026');
+  sw('lg_h25', () => 'var(--cds-chart-muted)', '2025');
+
+  /* mapa de calor: filas × columnas */
+  const heat = (el, rows, cols, opt) => {
+    el.replaceChildren();
+    const W = el.clientWidth || 600;
+    const svg = d3.select(el).append('svg').attr('width', W).attr('role', 'img').attr('aria-label', el.getAttribute('aria-label') || '');
+    const tmp = svg.append('g');
+    const lw = Math.min(W * 0.4, (d3.max(rows, (r) => { const t = tmp.append('text').text(r.label); const w = t.node().getComputedTextLength(); t.remove(); return w; }) || 40) + 10);
+    tmp.remove();
+    const top = 18, ch = 26, cw = (W - lw) / cols.length;
+    svg.attr('height', top + rows.length * ch + 2);
+    const step = cw < 24 ? 2 : 1;
+    cols.forEach((c, j) => { if (j % step) return; svg.append('text').attr('x', lw + j * cw + cw / 2).attr('y', 12).attr('text-anchor', 'middle').text(c); });
+    const tip = d3.select(el).append('div').attr('class', 'tip').style('display', 'none');
+    const gmax = d3.max(rows, (r) => d3.max(r.cells, (c) => (c && c.v) || 0)) || 1;
+    rows.forEach((r, i) => {
+      const y = top + i * ch;
+      svg.append('text').attr('x', lw - 8).attr('y', y + ch / 2).attr('dy', '0.35em').attr('text-anchor', 'end').text(r.label);
+      const rmax = d3.max(r.cells, (c) => (c && c.v) || 0) || 1;
+      r.cells.forEach((c, j) => {
+        if (!c || c.v == null) return;
+        const k = c.v / (opt.rowNorm ? rmax : gmax);
+        const g = svg.append('g');
+        g.append('rect').attr('x', lw + j * cw + 1).attr('y', y + 1).attr('width', Math.max(1, cw - 2)).attr('height', ch - 2).attr('rx', 2)
+          .style('fill', dash.colors[0]).style('fill-opacity', 0.07 + 0.86 * k);
+        if (cw >= 30) g.append('text').attr('x', lw + j * cw + cw / 2).attr('y', y + ch / 2).attr('dy', '0.35em').attr('text-anchor', 'middle')
+          .style('fill', k > 0.55 ? 'var(--color-bg)' : 'var(--color-fg)').text(c.txt);
+        g.on('pointermove', (ev) => tipAt(el, tip, ev, c.tip, W)).on('pointerleave', () => tip.style('display', 'none'));
+      });
+    });
+  };
+
+  /* ventas por día de la semana */
+  dash.draw('dsem_txt', (el) => {
+    const r = dash.data('dias_semana'); el.replaceChildren();
+    if (!ok(r)) { el.textContent = '—'; return; }
+    const sem = r.data.filter((d) => d.dow < 5 && d.dias_26 >= 4);
+    const sab = r.data.find((d) => d.dow === 5 && d.dias_26 >= 4);
+    if (!sem.length) { el.textContent = '—'; return; }
+    const best = sem.reduce((a, d) => (d.venta_dia_26 > a.venta_dia_26 ? d : a)), low = sem.reduce((a, d) => (d.venta_dia_26 < a.venta_dia_26 ? d : a));
+    const m = (d, f, t) => mark('b', 'dias_semana', f, 'dia=' + d.dia, t);
+    el.append('En 2026, de lunes a viernes el día de más venta es el ', best.dia.toLowerCase(), ', con $ ', m(best, 'venta_dia_26', F.pesos(best.venta_dia_26)), ' por día trabajado; el más flojo es el ',
+      low.dia.toLowerCase(), ', con $ ', m(low, 'venta_dia_26', F.pesos(low.venta_dia_26)), '.');
+    if (sab) el.append(' El sábado, que se trabaja medio día, vende $ ', m(sab, 'venta_dia_26', F.pesos(sab.venta_dia_26)), '.');
+  });
+  dash.draw('c_dsem', (el) => {
+    const r = dash.data('dias_semana'); if (!ok(r)) return fail(el, r);
+    const rows = r.data;
+    el.replaceChildren();
+    const W = el.clientWidth || 600, H = 220, m = {t: 18, r: 8, b: 24, l: 8};
+    const x = d3.scaleBand().domain(rows.map((d) => d.dia)).range([m.l, W - m.r]).padding(0.25);
+    const x2 = d3.scaleBand().domain(['26', '25']).range([0, x.bandwidth()]).padding(0.08);
+    const y = d3.scaleLinear().domain([0, d3.max(rows, (d) => Math.max(d.venta_dia_26 || 0, d.venta_dia_25 || 0)) || 1]).nice().range([H - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', el.getAttribute('aria-label') || '');
+    svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', H - m.b).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-axis)');
+    const tip = d3.select(el).append('div').attr('class', 'tip').style('display', 'none');
+    const narrow = x.bandwidth() < 70;
+    rows.forEach((d) => {
+      const g = svg.append('g').attr('transform', 'translate(' + x(d.dia) + ',0)');
+      [['26', d.venta_dia_26, dash.colors[0]], ['25', d.venta_dia_25, 'var(--cds-chart-muted)']].forEach(([k, v, c]) => {
+        if (v == null) return;
+        g.append('rect').attr('x', x2(k)).attr('width', x2.bandwidth()).attr('y', y(v)).attr('height', H - m.b - y(v)).attr('rx', 2).style('fill', c);
+      });
+      if (d.venta_dia_26 != null) g.append('text').attr('x', x2('26') + x2.bandwidth() / 2).attr('y', y(d.venta_dia_26) - 4).attr('text-anchor', 'middle').text(F.short(d.venta_dia_26));
+      svg.append('text').attr('x', x(d.dia) + x.bandwidth() / 2).attr('y', H - 8).attr('text-anchor', 'middle').text(narrow ? COR[d.dow] : d.dia);
+      svg.append('rect').attr('x', x(d.dia)).attr('width', x.bandwidth()).attr('y', m.t).attr('height', H - m.t - m.b).style('fill', 'transparent')
+        .on('pointermove', (ev) => tipAt(el, tip, ev, [d.dia, '2026: $ ' + (d.venta_dia_26 == null ? '—' : F.pesos(d.venta_dia_26)) + ' por día (' + d.dias_26 + ' días)', '2025: $ ' + (d.venta_dia_25 == null ? '—' : F.pesos(d.venta_dia_25)) + ' por día (' + d.dias_25 + ' días)', 'Tickets por día 2026: ' + (d.tickets_dia_26 == null ? '—' : F.ent(d.tickets_dia_26))], W))
+        .on('pointerleave', () => tip.style('display', 'none'));
+    });
+  });
+
+  /* tablas */
+  const tabla = (name, id, cols, key, opt = {}) => dash.draw(name, (tb) => {
+    tb.replaceChildren();
+    const r = dash.data(id);
+    if (r.status === 'error') { const td = tb.insertRow().insertCell(); td.colSpan = cols.length; td.textContent = 'No se pudieron leer los datos.'; return; }
+    if (!ok(r)) return;
+    r.data.forEach((d) => {
+      const tr = tb.insertRow();
+      tr.dataset.key = encodeURIComponent(String(d[key]));
+      cols.forEach(([k, f, color]) => {
+        const td = tr.insertCell(); const v = d[k];
+        td.textContent = v == null || v === '' ? '—' : f ? f(v, d) : v;
+        if (color && v != null) td.className = v > 0 ? 'up' : v < 0 ? 'down' : '';
+      });
+      if (opt.fila) opt.fila(tr, d);
+    });
+  });
+  const P = (v) => F.pesos(v), E = (v) => F.ent(v), PC = (v) => F.pct(v), D1 = (v) => F.f1(v);
+  tabla('tb_dsem', 'dias_semana', [['dia'], ['dias_26', E], ['venta_dia_26', P], ['idx_26', PC, true], ['tickets_dia_26', E], ['ticket_prom_26', P], ['dias_25', E], ['venta_dia_25', P], ['var_dia', PC, true]], 'dia');
+  tabla('tb_smes', 'semana_mes', [['tramo'], ['dias_26', E], ['venta_dia_26', P], ['idx_26', PC, true], ['tickets_dia_26', E], ['venta_dia_25', P], ['idx_25', PC, true]], 'tramo');
+  tabla('tb_vdia', 'vend_dia', [['vendedor', (v) => 'Código ' + v], ['d0', D1], ['d1', D1], ['d2', D1], ['d3', D1], ['d4', D1], ['d5', D1], ['d6', D1], ['por_dia', D1], ['mejor'], ['ventas', E]], 'vendedor',
+    {fila: (tr, d) => { if (!d.mejor) return; const i = DIAS.indexOf(d.mejor); const td = tr.cells[1 + i]; if (td) td.style.fontWeight = 'var(--cds-font-weight-medium)'; }});
+
+  dash.draw('smes_txt', (el) => {
+    const r = dash.data('semana_mes'); el.replaceChildren();
+    if (!ok(r)) { el.textContent = '—'; return; }
+    const rows = r.data.filter((d) => d.venta_dia_26 != null);
+    if (!rows.length) { el.textContent = '—'; return; }
+    const best = rows.reduce((a, d) => (d.venta_dia_26 > a.venta_dia_26 ? d : a)), low = rows.reduce((a, d) => (d.venta_dia_26 < a.venta_dia_26 ? d : a));
+    const m = (d, f, t) => mark('b', 'semana_mes', f, 'tramo=' + d.tramo, t);
+    el.append('En 2026 se vende más ', best.tramo.toLowerCase(), ': $ ', m(best, 'venta_dia_26', F.pesos(best.venta_dia_26)), ' por día (', m(best, 'idx_26', F.pct(best.idx_26)),
+      '). El tramo más flojo es ', low.tramo.toLowerCase(), ', con $ ', m(low, 'venta_dia_26', F.pesos(low.venta_dia_26)), ' (', m(low, 'idx_26', F.pct(low.idx_26)), ').');
+  });
+
+  /* horarios */
+  const horas = (r) => [...new Set(r.data.map((d) => +d.hora))].filter((h) => d3.max(r.data.filter((d) => +d.hora === h), (d) => +d.tickets) >= 5).sort((a, b) => a - b);
+  dash.draw('heat_txt', (el) => {
+    const r = dash.data('horarios_tickets'); el.replaceChildren();
+    if (!ok(r)) { el.textContent = '—'; return; }
+    const sem = r.data.filter((d) => +d.dow < 5);
+    const best = r.data.reduce((a, d) => (+d.tickets > +a.tickets ? d : a));
+    const porHora = d3.rollups(sem, (v) => d3.mean(v, (d) => +d.tickets), (d) => +d.hora).sort((a, b) => b[1] - a[1]);
+    const h1 = porHora[0], h2 = porHora[1];
+    el.append('El momento de más gente es el ', best.dia.toLowerCase(), ' de ', String(best.hora), ' a ', String(+best.hora + 1), ' h, con ',
+      mark('b', 'horarios_tickets', 'tickets', 'dia=' + best.dia + '&hora=' + best.hora, F.f1(best.tickets)), ' tickets por hora en promedio. De lunes a viernes, las horas más cargadas son de ',
+      String(h1[0]), ' a ', String(h1[0] + 1), ' (', F.f1(h1[1]), ' tickets por hora) y de ', String(h2[0]), ' a ', String(h2[0] + 1), ' (', F.f1(h2[1]), ').');
+  });
+  dash.draw('c_heat', (el) => {
+    const r = dash.data('horarios_tickets'); if (!ok(r)) return fail(el, r);
+    const hs = horas(r);
+    const dows = [...new Set(r.data.map((d) => +d.dow))].sort((a, b) => a - b);
+    const rows = dows.map((w) => ({label: DIAS[w], cells: hs.map((h) => {
+      const c = r.data.find((d) => +d.dow === w && +d.hora === h);
+      return c ? {v: +c.tickets, txt: F.f1(c.tickets), tip: [DIAS[w] + ', de ' + h + ' a ' + (h + 1) + ' h', F.f1(c.tickets) + ' tickets por hora, en promedio']} : null;
+    })}));
+    heat(el, rows, hs.map(String), {rowNorm: false});
+  });
+
+  /* vendedores */
+  dash.draw('vdia_txt', (el) => {
+    const r = dash.data('vend_dia'); el.replaceChildren();
+    if (!ok(r)) { el.textContent = '—'; return; }
+    const rows = r.data.filter((d) => d.jornadas >= 40);
+    if (!rows.length) { el.textContent = '—'; return; }
+    const top = rows.reduce((a, d) => (d.por_dia > a.por_dia ? d : a));
+    const cuenta = d3.rollups(rows.filter((d) => d.mejor), (v) => v.length, (d) => d.mejor).sort((a, b) => b[1] - a[1]);
+    el.append('Con ventas con receta, quien más vende por día trabajado es ', 'el código ' + top.vendedor, ' (', mark('b', 'vend_dia', 'por_dia', 'vendedor=' + top.vendedor, F.f1(top.por_dia)),
+      ' por día; su mejor día es el ', (top.mejor || '—').toLowerCase(), ').');
+    if (cuenta.length) el.append(' El ', cuenta[0][0].toLowerCase(), ' es el mejor día para ', String(cuenta[0][1]), ' de los ', String(rows.length), ' vendedores con 40 o más jornadas en el período.');
+  });
+  dash.draw('c_vdia', (el) => {
+    const r = dash.data('vend_dia'); if (!ok(r)) return fail(el, r);
+    const usar = [0, 1, 2, 3, 4, 5].concat(r.data.some((d) => d.d6 != null) ? [6] : []);
+    const rows = r.data.map((d) => ({label: 'Código ' + d.vendedor, cells: usar.map((i) => (d['d' + i] == null ? null : {v: d['d' + i], txt: F.f1(d['d' + i]),
+      tip: ['Código ' + d.vendedor + ' · ' + DIAS[i], F.f1(d['d' + i]) + ' ventas con receta por día trabajado', 'Su promedio: ' + F.f1(d.por_dia)]}))}));
+    heat(el, rows, usar.map((i) => COR[i]), {rowNorm: true});
+  });
+})();
+</script>
+<script>
 /* ---------- pestañas ---------- */
 (() => {
   const tabs = document.querySelectorAll('.fg .tab');
@@ -849,8 +1124,8 @@ dash.loader('productos', {description: 'Toma la lista de productos vendidos del 
   const P = (v) => F.pesos(v), E = (v) => F.ent(v), PC = (v) => F.pct(v);
   const meses = (a, b) => d3.range(a, b + 1).map((m) => ['m' + m, P]);
   fill('tb_ie', 'ingresos_egresos', [['mes_nombre'], ['ingresos', P], ['egresos', P], ['diferencia', P], ['var_ingresos', PC], ['egresos_vs_ant', PC]], {key: 'mes_nombre', cls: (d) => (d.mes === 13 ? 'tot' : '')});
-  fill('tb_comp', 'comparacion_mes', [['anio'], ['venta', P], ['tickets', E], ['ticket_prom', P], ['var_venta', PC], ['venta_mes_completo', P]]);
-  fill('tb_mensual', 'mensual_comp', [['mes_nombre', (v, d) => v + (d.parcial ? ' (en curso)' : '')], ['v2024', P], ['v2025', P], ['v2026', P], ['var_26_25', PC], ['t2024', E], ['t2025', E], ['t2026', E]], {key: 'mes_nombre'});
+  fill('tb_comp', 'comparacion_mes', [['anio'], ['dias', E], ['venta', P], ['venta_dia', P], ['tickets', E], ['ticket_prom', P], ['var_venta', PC], ['var_venta_dia', PC], ['venta_mes_completo', P], ['dias_mes_completo', E]]);
+  fill('tb_mensual', 'mensual_comp', [['mes_nombre', (v, d) => v + (d.parcial ? ' (en curso)' : '')], ['v2024', P], ['v2025', P], ['v2026', P], ['var_26_25', PC], ['d2024', E], ['d2025', E], ['d2026', E], ['var_dia_26_25', PC], ['t2024', E], ['t2025', E], ['t2026', E]], {key: 'mes_nombre'});
   fill('tb_dest', 'pagos_destacados', [['proveedor'], ['total', P], ['pagos', E], ...meses(1, 12)], {cls: (d) => (d.proveedor.startsWith('Droguería') ? 'hl' : '')});
   fill('tb_cat', 'pagos_categoria', [['categoria'], ['total', P], ...meses(1, 12)], {cls: (d) => (d.categoria === 'Total' ? 'tot' : '')});
   fill('tb_prov', 'pagos_proveedores', [['proveedor'], ['categoria'], ['total', P], ['pagos', E], ['ultimo', F.fecha], ...meses(1, 11)], {cls: (d) => (d.destacado ? 'hl' : '')});
