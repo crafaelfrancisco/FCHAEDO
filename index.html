@@ -300,7 +300,7 @@ window.dash = (() => {
   <div class="tw"><table class="t" id="t-vdia" data-source="vend_dia" data-row-key="vendedor">
     <thead><tr><th>Vendedor</th><th data-field="d0">Lun</th><th data-field="d1">Mar</th><th data-field="d2">Mié</th><th data-field="d3">Jue</th><th data-field="d4">Vie</th><th data-field="d5">Sáb</th><th data-field="d6">Dom</th><th data-field="por_dia">Promedio</th><th data-field="mejor">Mejor día</th><th data-field="ventas">Ventas</th></tr></thead>
     <tbody data-draw="tb_vdia"></tbody></table></div>
-  <p class="muted">Ventas con receta por día trabajado: las ventas de cada vendedor en ese día de la semana, divididas por los días en que vendió algo ese día. Salen del archivo VTACTRL del sistema, últimos 6 meses al 5/12/2026. En el gráfico cada fila se colorea respecto del propio vendedor: lo más oscuro es su mejor día. El mejor día solo cuenta días de la semana con 4 o más jornadas trabajadas. VTACTRL no trae la hora ni las ventas sin receta: para ver horarios por vendedor y todas las ventas hacen falta copias de CPBTEMI y CPBTOPER.</p>
+  <p class="muted">Ventas con receta por día trabajado: las ventas de cada vendedor en ese día de la semana, divididas por los días en que vendió algo ese día. Salen del archivo VTACTRL del sistema, últimos 6 meses al 31/12/2026. En el gráfico cada fila se colorea respecto del propio vendedor: lo más oscuro es su mejor día. El mejor día solo cuenta días de la semana con 4 o más jornadas trabajadas. VTACTRL no trae la hora ni las ventas sin receta: para ver horarios por vendedor y todas las ventas hacen falta copias de CPBTEMI y CPBTOPER.</p>
 </section>
 <section id="pagos" data-section hidden>
   <h2 id="h-ie">Ingresos y egresos por mes, 2026</h2>
@@ -389,7 +389,7 @@ window.dash = (() => {
     <div class="stack">
       <div class="card" id="k-vendedor">
         <div class="lbl">Vendedor con más venta (30 días al <span data-draw="k_vend_hasta" data-source="sistema_resumen" data-field="hasta" data-row="0">—</span>)</div>
-        <div class="mid">Código <span data-draw="k_vend" data-source="vendedores" data-field="VENDEDOR" data-row="0">—</span></div>
+        <div class="mid"><span data-draw="k_vend" data-source="vendedores" data-field="VENDEDOR" data-row="0">—</span></div>
         <div class="lbl">$ <span data-draw="k_vend_venta" data-source="vendedores" data-field="venta" data-row="0">—</span> · <span data-draw="k_vend_t" data-source="vendedores" data-field="tickets" data-row="0">—</span> tickets</div>
       </div>
       <div class="card" id="k-producto">
@@ -400,14 +400,37 @@ window.dash = (() => {
     </div>
   </div>
   <h2 id="h-vend">Venta por vendedor, últimos 30 días al <span data-draw="vend_hasta" data-source="sistema_resumen" data-field="hasta" data-row="0">—</span></h2>
-  <div class="chart sm" id="c-vend" data-draw="c_vend" data-source="vendedores" role="img" aria-label="Venta por código de vendedor, últimos 30 días"></div>
+  <div class="chart sm" id="c-vend" data-draw="c_vend" data-source="vendedores" role="img" aria-label="Venta por vendedor, últimos 30 días"></div>
   <div class="tw"><table class="t" id="t-vend" data-source="vendedores" data-row-key="VENDEDOR">
-    <thead><tr><th>Código</th><th data-field="venta">Venta ($)</th><th data-field="tickets">Tickets</th><th data-field="ticket_prom">Ticket prom. ($)</th><th data-field="dias_activo">Días</th></tr></thead>
+    <thead><tr><th>Vendedor</th><th data-field="venta">Venta ($)</th><th data-field="tickets">Tickets</th><th data-field="ticket_prom">Ticket prom. ($)</th><th data-field="dias_activo">Días</th></tr></thead>
     <tbody data-draw="tb_vend"></tbody></table></div>
   <h2 id="h-prod">Los 20 productos más vendidos, últimos 30 días</h2>
   <div class="tw"><table class="t" id="t-prod" data-source="productos" data-row-key="n">
     <thead><tr><th>Producto</th><th data-field="seg">Rubro</th><th data-field="unidades">Unidades</th><th data-field="importe">Importe ($)</th><th data-field="tickets">Tickets</th><th data-field="stock">Stock</th></tr></thead>
     <tbody data-draw="tb_prod"></tbody></table></div>
+  <h2 id="h-stock">Stock: para cuántos días alcanza</h2>
+  <p class="muted">Productos vendidos en 2026. Días de stock = stock al 31/12/2026 dividido por la venta promedio por día del año (unidades de 2026 / 365). Reponer: menos de 15 días; normal: 15 a 60; alto: 2 a 6 meses; sobrestock: más de 6 meses. "Sin dato" son productos sin código en el sistema (genéricos y fraccionados cargados a mano) o con stock negativo.</p>
+  <div class="tw"><table class="t" id="t-stock-res"><thead><tr><th>Estado</th><th>Productos</th><th>Unidades vendidas en 2026</th></tr></thead><tbody></tbody></table></div>
+  <h3 class="sp">Por laboratorio (los 30 con más unidades vendidas en 2026)</h3>
+  <div class="tw"><table class="t" id="t-stock-lab"><thead><tr><th>Laboratorio</th><th>Productos</th><th>Vendidas 2026</th><th>Sin stock</th><th>Reponer</th><th>Normal</th><th>Alto</th><th>Sobrestock</th><th>Sin dato</th><th>Stock</th><th>Días de stock</th></tr></thead><tbody></tbody></table></div>
+  <p class="muted">Días de stock del laboratorio: su stock total dividido por la venta promedio por día de sus productos con stock cargado.</p>
+  <h3 class="sp">Para reponer: sin stock o con menos de 15 días (los 40 que más se venden)</h3>
+  <div class="tw"><table class="t" id="t-stock-rep"><thead><tr><th>Producto</th><th>Rubro</th><th>Vendidas 2026</th><th>Por día</th><th>Stock</th><th>Días de stock</th></tr></thead><tbody></tbody></table></div>
+  <h3 class="sp">Sobrestock: más de 6 meses de stock (los 40 con más unidades de más)</h3>
+  <div class="tw"><table class="t" id="t-stock-sob"><thead><tr><th>Producto</th><th>Rubro</th><th>Vendidas 2026</th><th>Por día</th><th>Stock</th><th>Meses de stock</th></tr></thead><tbody></tbody></table></div>
+  <script>
+  (function () {
+    const fmt = (v, d = 0) => v == null ? '—' : Number(v).toLocaleString('es-AR', {minimumFractionDigits: d, maximumFractionDigits: d});
+    const put = (id, rows) => { const tb = document.querySelector('#' + id + ' tbody'); tb.replaceChildren();
+      rows.forEach((r) => { const tr = tb.insertRow(); r.forEach((v) => { const td = tr.insertCell(); td.textContent = v; }); }); };
+    fetch('data/stock.json').then((x) => x.json()).then((d) => {
+      put('t-stock-res', d.resumen.map((r) => [r.estado, fmt(r.productos), fmt(r.unidades_2026)]));
+      put('t-stock-lab', d.laboratorios.slice(0, 30).map((r) => [r.lab, fmt(r.productos), fmt(r.vendidas), fmt(r.sin_stock), fmt(r.reponer), fmt(r.normal), fmt(r.alto), fmt(r.sobrestock), fmt(r.sin_dato), fmt(r.stock), fmt(r.dias)]));
+      put('t-stock-rep', d.reponer.map((r) => [r.producto, r.rubro, fmt(r.vendidas), fmt(r.por_dia, 1), fmt(r.stock), r.stock === 0 ? 'Sin stock' : fmt(r.dias)]));
+      put('t-stock-sob', d.sobrestock.map((r) => [r.producto, r.rubro, fmt(r.vendidas), fmt(r.por_dia, 2), fmt(r.stock), fmt(r.dias / 30, 1)]));
+    }).catch(() => { ['t-stock-res', 't-stock-lab', 't-stock-rep', 't-stock-sob'].forEach((id) => put(id, [['No se pudieron leer los datos.']])); });
+  })();
+  </script>
   <p class="muted">Vendedores y productos salen del sistema de la farmacia (archivos DBF), cuya última copia es del 31 de diciembre de 2026. La planilla de cierres no registra vendedor ni producto, así que esta parte se actualiza cuando se suben DBF nuevos.</p>
 </section>
 
@@ -420,6 +443,8 @@ window.dash = (() => {
 /* ---------- formatos y utilidades compartidas ---------- */
 const L = d3.formatLocale({decimal: ',', thousands: '.', grouping: [3], currency: ['$ ', '']});
 window.FG = {
+  NOM: {'IOP':'Roberto','POI':'Marta','SAN':'Sandra','100':'Gabriela','LUC':'Lucy','317':'Susana','456':'Nicolás','789':'Ana María','LIL':'Lilly','666':'Marcelo','RAF':'Rafael Cuervo','009':'Edgardo','013':'Jesús','JUL':'Julián','PIL':'Pilar','028':'Stefany','291':'Daniel','ALI':'Alina','123':'Daiana','ANN':'Andrea','987':'Luis'},
+  vend: (c) => { c = String(c).trim(); const n = window.FG.NOM[c]; return n ? n + ' (' + c + ')' : 'Código ' + c; },
   pesos: L.format(',.0f'), ent: L.format(',.0f'), f1: L.format(',.1f'),
   pct: (v) => v == null || isNaN(v) ? '—' : (v > 0 ? '+' : '') + L.format(',.1f')(v) + ' %',
   short: (v) => Math.abs(v) >= 1e9 ? L.format(',.2f')(v / 1e9) + ' mil M' : Math.abs(v) >= 1e6 ? L.format(',.1f')(v / 1e6) + ' M' : L.format(',.0f')(v),
@@ -920,7 +945,7 @@ dash.calc('vend_dia', {
   const P = (v) => F.pesos(v), E = (v) => F.ent(v), PC = (v) => F.pct(v), D1 = (v) => F.f1(v);
   tabla('tb_dsem', 'dias_semana', [['dia'], ['dias_26', E], ['venta_dia_26', P], ['idx_26', PC, true], ['tickets_dia_26', E], ['ticket_prom_26', P], ['dias_25', E], ['venta_dia_25', P], ['var_dia', PC, true]], 'dia');
   tabla('tb_smes', 'semana_mes', [['tramo'], ['dias_26', E], ['venta_dia_26', P], ['idx_26', PC, true], ['tickets_dia_26', E], ['venta_dia_25', P], ['idx_25', PC, true]], 'tramo');
-  tabla('tb_vdia', 'vend_dia', [['vendedor', (v) => 'Código ' + v], ['d0', D1], ['d1', D1], ['d2', D1], ['d3', D1], ['d4', D1], ['d5', D1], ['d6', D1], ['por_dia', D1], ['mejor'], ['ventas', E]], 'vendedor',
+  tabla('tb_vdia', 'vend_dia', [['vendedor', (v) => FG.vend(v)], ['d0', D1], ['d1', D1], ['d2', D1], ['d3', D1], ['d4', D1], ['d5', D1], ['d6', D1], ['por_dia', D1], ['mejor'], ['ventas', E]], 'vendedor',
     {fila: (tr, d) => { if (!d.mejor) return; const i = DIAS.indexOf(d.mejor); const td = tr.cells[1 + i]; if (td) td.style.fontWeight = 'var(--cds-font-weight-medium)'; }});
 
   dash.draw('smes_txt', (el) => {
@@ -966,15 +991,15 @@ dash.calc('vend_dia', {
     if (!rows.length) { el.textContent = '—'; return; }
     const top = rows.reduce((a, d) => (d.por_dia > a.por_dia ? d : a));
     const cuenta = d3.rollups(rows.filter((d) => d.mejor), (v) => v.length, (d) => d.mejor).sort((a, b) => b[1] - a[1]);
-    el.append('Con ventas con receta, quien más vende por día trabajado es ', 'el código ' + top.vendedor, ' (', mark('b', 'vend_dia', 'por_dia', 'vendedor=' + top.vendedor, F.f1(top.por_dia)),
+    el.append('Con ventas con receta, quien más vende por día trabajado es ', FG.vend(top.vendedor), ' (', mark('b', 'vend_dia', 'por_dia', 'vendedor=' + top.vendedor, F.f1(top.por_dia)),
       ' por día; su mejor día es el ', (top.mejor || '—').toLowerCase(), ').');
     if (cuenta.length) el.append(' El ', cuenta[0][0].toLowerCase(), ' es el mejor día para ', String(cuenta[0][1]), ' de los ', String(rows.length), ' vendedores con 40 o más jornadas en el período.');
   });
   dash.draw('c_vdia', (el) => {
     const r = dash.data('vend_dia'); if (!ok(r)) return fail(el, r);
     const usar = [0, 1, 2, 3, 4, 5].concat(r.data.some((d) => d.d6 != null) ? [6] : []);
-    const rows = r.data.map((d) => ({label: 'Código ' + d.vendedor, cells: usar.map((i) => (d['d' + i] == null ? null : {v: d['d' + i], txt: F.f1(d['d' + i]),
-      tip: ['Código ' + d.vendedor + ' · ' + DIAS[i], F.f1(d['d' + i]) + ' ventas con receta por día trabajado', 'Su promedio: ' + F.f1(d.por_dia)]}))}));
+    const rows = r.data.map((d) => ({label: FG.vend(d.vendedor), cells: usar.map((i) => (d['d' + i] == null ? null : {v: d['d' + i], txt: F.f1(d['d' + i]),
+      tip: [FG.vend(d.vendedor) + ' · ' + DIAS[i], F.f1(d['d' + i]) + ' ventas con receta por día trabajado', 'Su promedio: ' + F.f1(d.por_dia)]}))}));
     heat(el, rows, usar.map((i) => COR[i]), {rowNorm: true});
   });
 })();
@@ -1051,7 +1076,7 @@ dash.calc('vend_dia', {
     card.querySelectorAll('[data-falta="no"]').forEach((x) => { x.hidden = sup; });
     card.querySelectorAll('[data-falta="si"]').forEach((x) => { x.hidden = !sup; });
   });
-  txt('k_vend', 'vendedores', (r) => String(r.VENDEDOR));
+  txt('k_vend', 'vendedores', (r) => FG.vend(r.VENDEDOR));
   txt('k_vend_venta', 'vendedores', (r) => F.pesos(r.venta));
   txt('k_vend_t', 'vendedores', (r) => F.ent(r.tickets));
   txt('k_vend_hasta', 'sistema_resumen', (r) => F.fecha(r.hasta));
@@ -1133,7 +1158,7 @@ dash.calc('vend_dia', {
   fill('tb_oper', 'bancos_operadores', [['operador'], ['categoria'], ['bancos'], ['total', P], ['movimientos', E]]);
   fill('tb_imp', 'bancos_impuestos', [['operador'], ['total', P], ...meses(3, 10)], {cls: (d) => (d.operador === 'Total impuestos' ? 'tot' : '')});
   fill('tb_cargas', 'cargas_tabla', [['periodo'], ['f931', P], ['var_931', PC], ['adef', P], ['var_adef', PC], ['total', P]]);
-  fill('tb_vend', 'vendedores', [['VENDEDOR'], ['venta', P], ['tickets', E], ['ticket_prom', P], ['dias_activo', E]]);
+  fill('tb_vend', 'vendedores', [['VENDEDOR', (v) => FG.vend(v)], ['venta', P], ['tickets', E], ['ticket_prom', P], ['dias_activo', E]]);
   fill('tb_prod', 'productos', [['nombre'], ['seg'], ['unidades', E], ['importe', P], ['tickets', E], ['stock', E]], {limit: 20, key: 'n'});
 })();
 </script>
@@ -1273,7 +1298,7 @@ dash.calc('vend_dia', {
   });
   dash.draw('c_vend', (el) => {
     const r = dash.data('vendedores'); if (r.status !== 'ok' || !r.data) return fail(el, r);
-    const rows = r.data.map((d) => ({...d, cod: 'Código ' + d.VENDEDOR}));
+    const rows = r.data.map((d) => ({...d, cod: FG.vend(d.VENDEDOR)}));
     hbars(el, rows, 'cod', 'venta', () => dash.colors[0], (d) => ['$ ' + F.pesos(d.venta), F.ent(d.tickets) + ' tickets · ' + F.ent(d.dias_activo) + ' días']);
   });
 })();
